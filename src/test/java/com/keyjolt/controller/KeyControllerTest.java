@@ -344,7 +344,22 @@ class KeyControllerTest {
         mockMvc.perform(post("/api/validate").param("field", "email")
                         .param("value", "a".repeat(95) + "@example.com"))
                 .andExpect(jsonPath("$.valid").value(false))
-                .andExpect(jsonPath("$.message").value("Email must not exceed 100 characters"));
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString("Email must not exceed 100 characters")));
+    }
+
+    /** /api/validate must agree with what /api/generate accepts. */
+    @Test
+    void validateFieldGivesTheSameEmailVerdictAsGenerate() throws Exception {
+        for (String email : new String[] {"a..b@example.com", ".a@example.com", "user@localhost"}) {
+            KeyRequest request = new KeyRequest("Test User", email, 2048, 0, false, null);
+            int status = mockMvc.perform(post("/api/generate")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andReturn().getResponse().getStatus();
+            mockMvc.perform(post("/api/validate").param("field", "email").param("value", email))
+                    .andExpect(jsonPath("$.valid").value(status == 200));
+        }
     }
 
     @org.springframework.beans.factory.annotation.Value("${app.version}")

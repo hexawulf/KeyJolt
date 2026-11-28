@@ -12,7 +12,9 @@ import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -34,7 +36,6 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -62,6 +64,9 @@ public class KeyController {
 
     @Autowired
     private FileUtils fileUtils;
+
+    @Autowired
+    private Validator validator;
 
     @Value("${app.version:dev}")
     private String appVersion;
@@ -298,7 +303,8 @@ public class KeyController {
     }
 
     /**
-     * Validate individual form fields via AJAX
+     * Validate individual form fields via AJAX, with the same bean-validation
+     * rules /api/generate and /api/generate/ssh apply.
      */
     @PostMapping("/api/validate")
     @ResponseBody
@@ -306,78 +312,29 @@ public class KeyController {
             @RequestParam String field,
             @RequestParam String value) {
 
-        Map<String, Object> response = new HashMap<>();
-        boolean isValid = true;
-        String message = "";
-
-        switch (field) {
-            case "name":
-                if (value == null || value.trim().isEmpty()) {
-                    isValid = false;
-                    message = "Name is required";
-                } else if (value.length() > 50) {
-                    isValid = false;
-                    message = "Name must not exceed 50 characters";
-                } else if (!value.matches("^[a-zA-Z0-9 ]+$")) {
-                    isValid = false;
-                    message = "Name can only contain letters, numbers, and spaces";
-                }
-                break;
-
-            case "email":
-                if (value == null || value.trim().isEmpty()) {
-                    isValid = false;
-                    message = "Email is required";
-                } else if (value.length() > KeyRequest.MAX_EMAIL_LENGTH) {
-                    isValid = false;
-                    message = "Email must not exceed 100 characters";
-                } else if (!value.matches("^[A-Za-z0-9+_.-]+@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})$")) {
-                    isValid = false;
-                    message = "Please enter a valid email address";
-                }
-                break;
-
-            case "keyExpiry":
+        String message = switch (field) {
+            case "name", "email" -> violations(KeyRequest.class, field, value);
+            case "comment" -> violations(SshKeyRequest.class, field, value);
+            case "keyExpiry" -> {
                 try {
-                    int expiry = Integer.parseInt(value);
-                    if (expiry < 0) {
-                        isValid = false;
-                        message = "Key expiry must be 0 or positive";
-                    } else if (expiry > 3650) {
-                        isValid = false;
-                        message = "Maximum key expiry is 3650 days (10 years)";
-                    }
+                    yield violations(KeyRequest.class, field, Integer.valueOf(value));
                 } catch (NumberFormatException e) {
-                    isValid = false;
-                    message = "Key expiry must be a valid number";
+                    yield "Key expiry must be a valid number";
                 }
-                break;
+            }
+            case "password" -> value.isEmpty() || value.length() >= 8
+                ? "" : "Password must be at least 8 characters";
+            default -> "";
+        };
 
-            case "password":
-                if (value != null && !value.isEmpty() && value.length() < 8) {
-                    isValid = false;
-                    message = "Password must be at least 8 characters";
-                }
-                break;
+        return ResponseEntity.ok(Map.of("valid", message.isEmpty(), "message", message));
+    }
 
-            case "comment":
-                if (value != null && value.length() > 100) {
-                    isValid = false;
-                    message = "Comment must not exceed 100 characters";
-                } else if (value != null && !value.matches("^[A-Za-z0-9@._+\\- ]*$")) {
-                    isValid = false;
-                    message = "Comment can only contain letters, numbers, spaces and @ . _ + -";
-                }
-                break;
-
-            default:
-                break;
-        }
-
-        response.put("valid", isValid);
-        response.put("message", message);
-
-        return ResponseEntity.ok(response);
+    private String violations(Class<?> type, String field, Object value) {
+        return validator.validateValue(type, field, value).stream()
+            .map(ConstraintViolation::getMessage)
+            .sorted()
+            .collect(Collectors.joining("; "));
     }
 
     private KeyResponse.FileInfo fileInfo(String requestDir, File file, String type) {
