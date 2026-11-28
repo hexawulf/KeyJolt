@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-11-29
+
+### Fixed
+- **Live field validation matches key generation:** `/api/validate` kept its own copy of the
+  form rules, which had drifted from the bean-validation rules `/api/generate` applies (it
+  accepted `a..b@example.com`, which generate rejects). It now validates through the
+  `KeyRequest` / `SshKeyRequest` constraints, so both endpoints always agree. An empty name now
+  reports only "Name is required" (#39, found by NightWolf).
+
 ## [1.3.1] - 2026-11-23
 
 Security hardening, WCAG AA teal visual refresh, layout polish and repository cleanup.
