@@ -11,7 +11,7 @@ public class KeyRequest {
     
     @NotBlank(message = "Name is required")
     @Size(max = 50, message = "Name must not exceed 50 characters")
-    @Pattern(regexp = "^[a-zA-Z0-9 ]+$", message = "Name can only contain letters, numbers, and spaces")
+    @Pattern(regexp = "^[a-zA-Z0-9 ]*$", message = "Name can only contain letters, numbers, and spaces")
     private String name;
     
     @NotBlank(message = "Email is required")
