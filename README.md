@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/Java-17-orange?style=for-the-badge&logo=java" alt="Java">
   <img src="https://img.shields.io/badge/Security-PGP%20%26%20SSH-blue?style=for-the-badge&logo=gnuprivacyguard" alt="Security">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
-  <img src="https://img.shields.io/badge/Version-1.3.1-blue?style=for-the-badge" alt="Version 1.3.1">
+  <img src="https://img.shields.io/badge/Version-1.3.2-blue?style=for-the-badge" alt="Version 1.3.2">
 </div>
 
 <div align="center">
@@ -25,7 +25,13 @@
   <img src="docs/screenshots/keyjolt-ssh-result.png" alt="SSH-only result: fingerprint, public key with Copy button and download cards" width="860">
 </p>
 
-## 🆕 What's New in v1.3.1
+## 🆕 What's New in v1.3.2
+
+- **Live field checks match key generation:** the form's live validation (`/api/validate`) now uses
+  the same rules as `/api/generate`, so a value it accepts is no longer rejected on submit (for
+  example `a..b@example.com`).
+
+## What's New in v1.3.1
 
 - **Loopback bind by default:** `server.address` now defaults to `127.0.0.1` (overridable via
   `SERVER_ADDRESS` or `--server.address`), avoiding unintended wildcard network exposure behind
@@ -120,7 +126,7 @@ Older releases: see [CHANGELOG.md](CHANGELOG.md).
 
 3. **Run the server**
    ```bash
-   java -jar target/keyjolt-1.3.1.jar
+   java -jar target/keyjolt-1.3.2.jar
    ```
 
 4. **Access the application**
