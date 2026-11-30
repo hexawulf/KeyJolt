@@ -266,10 +266,16 @@ class KeyJoltApp {
             if (tooltipText) {
                 tooltip.textContent = tooltipText;
                 this.positionTooltip(trigger, tooltip);
+                tooltip.setAttribute('aria-hidden', 'false');
                 tooltip.classList.add('show');
             }
         };
-        const hide = () => tooltip.classList.remove('show');
+        const hide = () => {
+            tooltip.classList.remove('show');
+            // An empty tooltip must stay out of the accessibility tree
+            // (axe: aria-tooltip-name) until it has content again.
+            tooltip.setAttribute('aria-hidden', 'true');
+        };
 
         tooltipTriggers.forEach(trigger => {
             // Keyboard and screen-reader users get the same help text
