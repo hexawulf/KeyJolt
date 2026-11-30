@@ -102,6 +102,62 @@ server {
 }
 ```
 
+### Behind a CDN (Cloudflare): restore the real client IP
+
+With a CDN in front of nginx, `$remote_addr` is the CDN edge address. The
+app keys its per-IP rate limit on `X-Real-IP`, so without the step below every
+visitor behind one edge shares one bucket (audit finding ABUSE-002).
+
+Load the realip module settings at `http` level, for example in
+`/etc/nginx/conf.d/cloudflare_real_ip.conf` (nginx includes `conf.d/*.conf`
+by default):
+
+```nginx
+# Trust CF-Connecting-IP only from Cloudflare edge ranges.
+# Current lists: https://www.cloudflare.com/ips-v4 and /ips-v6
+set_real_ip_from 173.245.48.0/20;
+set_real_ip_from 103.21.244.0/22;
+set_real_ip_from 103.22.200.0/22;
+set_real_ip_from 103.31.4.0/22;
+set_real_ip_from 141.101.64.0/18;
+set_real_ip_from 108.162.192.0/18;
+set_real_ip_from 190.93.240.0/20;
+set_real_ip_from 188.114.96.0/20;
+set_real_ip_from 197.234.240.0/22;
+set_real_ip_from 198.41.128.0/17;
+set_real_ip_from 162.158.0.0/15;
+set_real_ip_from 104.16.0.0/13;
+set_real_ip_from 104.24.0.0/14;
+set_real_ip_from 172.64.0.0/13;
+set_real_ip_from 131.0.72.0/22;
+set_real_ip_from 2400:cb00::/32;
+set_real_ip_from 2606:4700::/32;
+set_real_ip_from 2803:f800::/32;
+set_real_ip_from 2405:b500::/32;
+set_real_ip_from 2405:8100::/32;
+set_real_ip_from 2a06:98c0::/29;
+set_real_ip_from 2c0f:f248::/32;
+
+real_ip_header CF-Connecting-IP;
+```
+
+Keep `proxy_set_header X-Real-IP $remote_addr;` in the vhost: after the realip
+module has run, `$remote_addr` is the visitor's IP, and nginx overwrites any
+`X-Real-IP` a client sends. Do not make the app read `CF-Connecting-IP`
+itself: a client that reaches the origin directly could set it to anything.
+
+Check it after a reload:
+
+1. Request the site through the CDN with a unique query string, then find it
+   in the nginx access log. The first field must be your own public IP, not a
+   CDN address.
+2. Request the origin directly (bypassing the CDN) with forged
+   `CF-Connecting-IP` and `X-Real-IP` headers. The log must show the real
+   source address, not the forged values.
+
+Refresh the ranges when Cloudflare changes them. For another CDN, use its
+published edge ranges and its client-IP header.
+
 ### Apache Configuration
 
 ```apache
@@ -142,6 +198,7 @@ tail -f "${LOG_DIR:-logs}/keyjolt.log"
 - [ ] HTTPS enabled with valid TLS certificate
 - [ ] Application bound to `127.0.0.1` (default) behind reverse proxy
 - [ ] `--app.trusted-proxy=true` enabled only when the proxy overwrites `X-Real-IP`
+- [ ] Behind a CDN: real-IP restoration configured and both checks passed (see "Behind a CDN")
 - [ ] Process runs as a non-root user with >= 15 s graceful stop timeout
 - [ ] Firewall allows only 80, 443, and SSH
 - [ ] Security headers verified (each header sent once)

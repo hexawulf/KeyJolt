@@ -7,7 +7,7 @@
 - **12 fixed in this PR** (every medium finding fixable from the repo, and 11 of 13 low): 1 medium + 11 low. **18 deferred** with reasons: 1 medium (needs a proxy-side change — see manual actions), 2 low (git-history items that cannot be repaired without rewriting public history), 15 info.
 - **Top risks in plain language:** (1) passphrase-protected PGP keys used a library-default KDF that made offline cracking ~64x cheaper than GnuPG-grade; (2) the per-IP rate limit counts CDN edge addresses, so users behind one edge share a quota until the proxy restores real client IPs; (3) download file names embedded the user's email into proxy/CDN access logs.
 - **Manual actions required (operator, outside this repo):**
-  1. Configure CDN-aware real-IP restoration in the reverse proxy (`set_real_ip_from <CDN ranges>; real_ip_header <CDN client-IP header>`), so the app's X-Real-IP-based rate limit keys on clients again (ABUSE-002).
+  1. Configure CDN-aware real-IP restoration in the reverse proxy (`set_real_ip_from <CDN ranges>; real_ip_header <CDN client-IP header>`), so the app's X-Real-IP-based rate limit keys on clients again (ABUSE-002). **Update 2026-11-30:** the production proxy already had this configuration; verified live after the audit (see ABUSE-002). DEPLOYMENT.md now documents the step.
   2. Nothing else. No secret was ever committed; no rotation required.
 
 ## 2. Scope & method
@@ -40,7 +40,7 @@ Untrusted input enters at `/api/generate`, `/api/generate/ssh`, `/api/validate` 
 - Verification: verified **confirmed**
 - Description/evidence: String xRealIp = request.getHeader("X-Real-IP"); if (xRealIp != null && !xRealIp.isBlank()) { return xRealIp.trim(); } // DEPLOYMENT.md nginx vhost: proxy_set_header X-Real-IP $remote_addr; with no set_real_ip_from / real_ip_header directive
 - Recommended fix: Document and require CDN-aware real-IP restoration in DEPLOYMENT.md: set_real_ip_from <CDN ranges>; real_ip_header CF-Connecting-IP (or the CDN's client-IP header), and keep proxy_set_header X-Real-IP $remote_addr. Optionally validate that the resulting X-Real-IP parses as an IP and is not in CDN/pr
-- Status: **Deferred — needs decision / manual action** — The app keys its rate limit on the X-Real-IP header our reverse proxy sets, which behind a CDN is the CDN edge address, not the client. Restoring true client IPs requires a proxy-side change (real-IP restoration from the CDN, e.g. set_real_ip_from/real_ip_header). An app-side switch to a client-supplied CDN header would trust a header anyone reaching the proxy directly could spoof, so it is not safe to do from the repo. Manual action: configure CDN-aware real-IP restoration in the reverse proxy; the app needs no change.
+- Status: **Deferred — needs decision / manual action** — **Update 2026-11-30 (post-audit): already handled in the production deployment.** The audit judged this from DEPLOYMENT.md alone. The production reverse proxy already loads CDN real-IP restoration at `http` level (CDN edge ranges in `set_real_ip_from`, `real_ip_header CF-Connecting-IP`). Two live checks confirmed it: a request through the CDN was logged with the client's own public IP, not the edge address, and a direct-to-origin request with forged `CF-Connecting-IP` and `X-Real-IP` headers was logged with its real source address. DEPLOYMENT.md now documents the configuration and both checks. The finding stays in the deferred count because no code change was made. Original text: The app keys its rate limit on the X-Real-IP header our reverse proxy sets, which behind a CDN is the CDN edge address, not the client. Restoring true client IPs requires a proxy-side change (real-IP restoration from the CDN, e.g. set_real_ip_from/real_ip_header). An app-side switch to a client-supplied CDN header would trust a header anyone reaching the proxy directly could spoof, so it is not safe to do from the repo. Manual action: configure CDN-aware real-IP restoration in the reverse proxy; the app needs no change.
 
 ### [MEDIUM] CRYPTO-001 — PGP secret-key passphrase KDF uses BouncyCastle's default S2K iteration count (65,536 octets hashed per guess)
 
@@ -439,7 +439,7 @@ No vulnerable package versions were confirmed. Trivy (CI image `aquasec/trivy:0.
 
 ## 8. Recommendations beyond this PR
 
-- Reverse proxy: restore real client IPs from the CDN (manual action, ABUSE-002) and consider an `nginx limit_req` zone as outer defence.
+- Reverse proxy: restore real client IPs from the CDN (manual action, ABUSE-002; already in place in production, now documented in DEPLOYMENT.md) and consider an `nginx limit_req` zone as outer defence.
 - Revisit CSP `style-src` (remove `unsafe-inline`) in a focused pass with e2e evidence (WEB-001).
 - Consider strict unknown-JSON-property rejection once API consumers are known (INPUT-004).
 - Consider a NOFOLLOW-hardened download read for full parity with the cleanup code (TOKEN-001).
