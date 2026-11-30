@@ -56,6 +56,15 @@ public class PgpKeyService {
         SymmetricKeyAlgorithmTags.CAST5,
         SymmetricKeyAlgorithmTags.TRIPLE_DES
     };
+
+    /**
+     * S2K work factor for passphrase-protected secret keys, as the raw encoded
+     * octet: 0xC0 decodes to ~4.2M octets hashed per passphrase guess (roughly
+     * GnuPG-class offline cost). The BouncyCastle default 0x60 = 65,536 made
+     * exported secret keys far cheaper to crack offline.
+     */
+    private static final int PGP_SECRET_S2K_COUNT = 0xC0;
+
     
     /**
      * Generate a PGP key pair based on the request parameters
@@ -97,7 +106,8 @@ public class PgpKeyService {
         if (request.getPassword() != null && !request.getPassword().isEmpty()) {
             BcPBESecretKeyEncryptorBuilder encryptorBuilder = new BcPBESecretKeyEncryptorBuilder(
                 PGPEncryptedData.AES_256,
-                new BcPGPDigestCalculatorProvider().get(HashAlgorithmTags.SHA256)
+                new BcPGPDigestCalculatorProvider().get(HashAlgorithmTags.SHA256),
+                PGP_SECRET_S2K_COUNT
             );
             secretKeyEncryptor = encryptorBuilder.build(request.getPassword().toCharArray());
         }

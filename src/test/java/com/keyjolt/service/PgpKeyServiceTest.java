@@ -6,7 +6,11 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
+import org.bouncycastle.bcpg.BCPGInputStream;
+import org.bouncycastle.bcpg.Packet;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
+import org.bouncycastle.bcpg.S2K;
+import org.bouncycastle.bcpg.SecretKeyPacket;
 import org.bouncycastle.bcpg.SymmetricKeyAlgorithmTags;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.openpgp.PGPException;
@@ -226,6 +230,34 @@ class PgpKeyServiceTest {
             assertThrows(PGPException.class, () -> key.extractPrivateKey(decryptor("wrong-password")),
                     "a wrong password must not open the key");
         }
+    }
+
+    /**
+     * CRYPTO-001: passphrase-protected secret keys must use an explicit,
+     * GnuPG-class S2K work factor (encoded octet 0xC0 ≈ 4.2M octets hashed per
+     * guess), not the BouncyCastle default (0x60 = 65,536).
+     */
+    @Test
+    void passphraseKeysUseGnuPGClassS2KWorkFactor() throws Exception {
+        KeyRequest request = new KeyRequest("Jane Doe", "jane@example.com", 2048, 0, false, PASSWORD);
+        PgpKeyService.PgpKeyPair pair = service.generateKeyPair(request, fileUtils.newRequestDir());
+
+        long maxIterationCount = 0;
+        try (InputStream in = PGPUtil.getDecoderStream(
+                new ByteArrayInputStream(pair.getPrivateKeyContent().getBytes(StandardCharsets.UTF_8)))) {
+            BCPGInputStream packets = new BCPGInputStream(in);
+            while (packets.nextPacketTag() != -1) {
+                Packet packet = packets.readPacket();
+                if (packet instanceof SecretKeyPacket secret) {
+                    S2K s2k = secret.getS2K();
+                    if (s2k != null) {
+                        maxIterationCount = Math.max(maxIterationCount, s2k.getIterationCount());
+                    }
+                }
+            }
+        }
+        assertTrue(maxIterationCount >= 4_000_000,
+                "secret-key S2K iteration count should be >= ~4.2M, was " + maxIterationCount);
     }
 
     /**
