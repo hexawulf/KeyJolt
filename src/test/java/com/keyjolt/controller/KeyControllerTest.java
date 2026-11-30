@@ -63,7 +63,8 @@ class KeyControllerTest {
                 .andExpect(jsonPath("$.files").isArray())
                 .andExpect(jsonPath("$.files.length()").value(2))
                 .andExpect(jsonPath("$.files[0].downloadUrl").isString())
-                .andExpect(jsonPath("$.keyId").isString());
+                .andExpect(jsonPath("$.keyId").isString())
+                .andExpect(jsonPath("$.fingerprint").value(org.hamcrest.Matchers.matchesPattern("[0-9A-F]{40}")));
     }
 
     @Test

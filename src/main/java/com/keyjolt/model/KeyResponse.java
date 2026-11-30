@@ -14,7 +14,7 @@ public class KeyResponse {
     private String keyId;
     private List<FileInfo> files;
     private String error;
-    private String fingerprint; // SSH-only: SHA256 fingerprint of the public key
+    private String fingerprint; // SSH: SHA256 fingerprint of the public key; PGP: v4 fingerprint
     private String publicKey;   // SSH-only: one-line OpenSSH public key (for copy/paste)
     
     public KeyResponse() {

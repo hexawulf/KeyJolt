@@ -183,11 +183,13 @@ public class KeyController {
 
             logger.info("Keys generated successfully (strength={})", request.getEncryptionStrength());
 
-            return ResponseEntity.ok(KeyResponse.success(
+            KeyResponse response = KeyResponse.success(
                 "Keys generated successfully! Download them below.",
                 pgpKeys.getKeyId(),
                 files
-            ));
+            );
+            response.setFingerprint(pgpKeys.getFingerprint());
+            return ResponseEntity.ok(response);
 
         } catch (Exception e) {
             logger.error("Failed to generate keys", e);

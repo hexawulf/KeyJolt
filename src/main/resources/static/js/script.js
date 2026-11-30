@@ -15,6 +15,8 @@ class KeyJoltApp {
         this.sshFields = document.getElementById('sshFields');
         this.btnText = this.generateBtn.querySelector('.btn-text');
         this.sshSummary = document.getElementById('sshSummary');
+        this.pgpSummary = document.getElementById('pgpSummary');
+        this.pgpFingerprint = document.getElementById('pgpFingerprint');
         this.sshFingerprint = document.getElementById('sshFingerprint');
         this.sshPublicKey = document.getElementById('sshPublicKey');
         this.copyPublicKeyBtn = document.getElementById('copyPublicKey');
@@ -554,6 +556,12 @@ class KeyJoltApp {
             this.sshSummary.hidden = false;
         } else {
             this.sshSummary.hidden = true;
+        }
+        if (!response.publicKey && response.fingerprint) {
+            this.pgpFingerprint.textContent = response.fingerprint;
+            this.pgpSummary.hidden = false;
+        } else {
+            this.pgpSummary.hidden = true;
         }
         this.renderDownloadLinks(response.files);
         this.announce('');

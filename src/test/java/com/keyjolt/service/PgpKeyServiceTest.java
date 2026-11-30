@@ -8,6 +8,7 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import org.bouncycastle.bcpg.BCPGInputStream;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
+import org.bouncycastle.util.encoders.Hex;
 import org.bouncycastle.bcpg.Packet;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
 import org.bouncycastle.bcpg.S2K;
@@ -131,6 +132,11 @@ class PgpKeyServiceTest {
         assertEquals(Long.toHexString(master.getKeyID()).toUpperCase(), pair.getKeyId());
         assertTrue(pair.getKeyId().matches("^[0-9A-F]{1,16}$"), pair.getKeyId());
         assertEquals(20, master.getFingerprint().length, "v4 fingerprint is 160 bits");
+
+        // CRYPTO-003: the pair surfaces the full v4 fingerprint, not just the
+        // 64-bit key ID.
+        assertEquals(Hex.toHexString(master.getFingerprint()).toUpperCase(), pair.getFingerprint());
+        assertTrue(pair.getFingerprint().matches("^[0-9A-F]{40}$"), pair.getFingerprint());
 
         // Files carry the sanitized email, name and key ID and match the returned content.
         String base = "jane@example.com_Jane_Doe_";

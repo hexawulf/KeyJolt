@@ -22,6 +22,8 @@ import java.io.File;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import org.bouncycastle.util.encoders.Hex;
+
 import java.security.SecureRandom;
 import java.util.Date;
 import java.util.concurrent.CompletableFuture;
@@ -134,8 +136,10 @@ public class PgpKeyService {
         PGPPublicKeyRing publicKeyRing = keyRingGen.generatePublicKeyRing();
         PGPSecretKeyRing secretKeyRing = keyRingGen.generateSecretKeyRing();
         
-        // Get key ID
+        // Key ID and full v4 fingerprint (160-bit, the value GnuPG shows and the
+        // one users should verify after import).
         String keyId = Long.toHexString(publicKeyRing.getPublicKey().getKeyID()).toUpperCase();
+        String fingerprint = Hex.toHexString(publicKeyRing.getPublicKey().getFingerprint()).toUpperCase();
         
         String publicKeyArmored = exportArmored(publicKeyRing);
         String privateKeyArmored = exportArmored(secretKeyRing);
@@ -154,7 +158,7 @@ public class PgpKeyService {
         File privateKeyFile = fileUtils.writeToTempFile(requestDir, privateKeyFilename,
             privateKeyArmored.getBytes(StandardCharsets.UTF_8), true);
         
-        return new PgpKeyPair(keyId, publicKeyFile, privateKeyFile, publicKeyArmored, privateKeyArmored);
+        return new PgpKeyPair(keyId, fingerprint, publicKeyFile, privateKeyFile, publicKeyArmored, privateKeyArmored);
     }
     
     private static AsymmetricCipherKeyPair newRsaKeyPair(int bits) {
@@ -178,14 +182,16 @@ public class PgpKeyService {
      */
     public static class PgpKeyPair {
         private final String keyId;
+        private final String fingerprint;
         private final File publicKeyFile;
         private final File privateKeyFile;
         private final String publicKeyContent;
         private final String privateKeyContent;
         
-        public PgpKeyPair(String keyId, File publicKeyFile, File privateKeyFile, 
+        public PgpKeyPair(String keyId, String fingerprint, File publicKeyFile, File privateKeyFile, 
                          String publicKeyContent, String privateKeyContent) {
             this.keyId = keyId;
+            this.fingerprint = fingerprint;
             this.publicKeyFile = publicKeyFile;
             this.privateKeyFile = privateKeyFile;
             this.publicKeyContent = publicKeyContent;
@@ -194,6 +200,7 @@ public class PgpKeyService {
         
         // Getters
         public String getKeyId() { return keyId; }
+        public String getFingerprint() { return fingerprint; }
         public File getPublicKeyFile() { return publicKeyFile; }
         public File getPrivateKeyFile() { return privateKeyFile; }
         public String getPublicKeyContent() { return publicKeyContent; }

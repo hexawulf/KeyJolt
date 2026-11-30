@@ -243,6 +243,14 @@
                         <p class="field-help">After download: <code>chmod 600</code> the private key, move both files to <code>~/.ssh/</code>, then add the public key to <code>authorized_keys</code> or your Git host.</p>
                     </div>
                     
+                    <div class="ssh-summary" id="pgpSummary" hidden>
+                        <div class="ssh-fingerprint">
+                            <span class="ssh-summary-label">PGP fingerprint</span>
+                            <code id="pgpFingerprint"></code>
+                        </div>
+                        <p class="field-help">After import, verify this full 160-bit fingerprint (<code>gpg --show-keys &lt;file&gt;</code>) instead of the short key ID.</p>
+                    </div>
+
                     <div class="download-grid" id="downloadGrid">
                         <!-- Download links will be populated here -->
                     </div>
