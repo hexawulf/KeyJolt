@@ -85,6 +85,11 @@ jobs:
       - name: Trivy report
         id: trivy
         env:
+          # Pinned by digest so a supply-chain compromise of the :latest tag
+          # cannot silently change the scanner. Bump cadence (CICD-002): at the
+          # monthly dependency pass, resolve the current aquasec/trivy tag
+          # (docker manifest inspect), update version and digest together, and
+          # re-check every .trivyignore entry still applies.
           TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
           SCAN_DIR: ${{ runner.temp }}/scan
         run: |
@@ -122,16 +127,21 @@ jobs:
           sarif_file: ${{ runner.temp }}/trivy/trivy.sarif
           category: trivy-jar
 
-      - name: Trivy gate (fixable CRITICAL)
+      # CICD-001: the gate used to fail only on fixable CRITICAL findings, so a
+      # fixable HIGH dependency vulnerability never failed a release candidate.
+      # Both severities now fail the build; unfixed findings stay visible in
+      # the Security tab (SARIF) and the job summary.
+      - name: Trivy gate (fixable CRITICAL and HIGH)
         env:
           CRIT: ${{ steps.trivy.outputs.critical }}
           HIGH: ${{ steps.trivy.outputs.high }}
         run: |
-          if [ "$HIGH" -gt 0 ]; then
-            echo "::warning::$HIGH fixable HIGH finding(s); see the job summary"
-          fi
           if [ "$CRIT" -gt 0 ]; then
             echo "::error::$CRIT fixable CRITICAL finding(s); see the job summary"
+            exit 1
+          fi
+          if [ "$HIGH" -gt 0 ]; then
+            echo "::error::$HIGH fixable HIGH finding(s); see the job summary"
             exit 1
           fi
 
