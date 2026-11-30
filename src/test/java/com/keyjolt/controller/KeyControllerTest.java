@@ -20,7 +20,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
     "app.temp-dir=target/test-keys",
     "app.rate-limit.requests-per-hour=1000",
-    "app.rate-limit.burst-capacity=1000"
+    "app.rate-limit.burst-capacity=1000",
+    "app.rate-limit.validate-per-hour=1000",
+    "app.rate-limit.validate-burst-capacity=1000"
 })
 class KeyControllerTest {
 

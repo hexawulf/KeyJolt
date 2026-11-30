@@ -76,6 +76,20 @@ public class KeyController {
     @Value("${app.rate-limit.burst-capacity:5}")
     private int burstCapacity;
 
+    /**
+     * Separate, lighter limits for /api/validate (ABUSE-005): the UI calls it
+     * on every field blur, so it needs more headroom than generation, but it
+     * must not stay a free unthrottled validation oracle.
+     */
+    @Value("${app.rate-limit.validate-per-hour:120}")
+    private int validateRequestsPerHour;
+
+    @Value("${app.rate-limit.validate-burst-capacity:60}")
+    private int validateBurstCapacity;
+
+    /** Longest /api/validate value the bean rules could ever accept. */
+    private static final int MAX_VALIDATE_VALUE_LENGTH = 256;
+
     @Value("${app.trusted-proxy:false}")
     private boolean trustedProxy;
 
@@ -95,12 +109,12 @@ public class KeyController {
 
     // Rate limiting buckets per IP
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> validateBuckets = new ConcurrentHashMap<>();
 
     /**
-     * Last time each bucket was used, keyed "gen:" + IP (the validate map
-     * added for ABUSE-005 uses "val:" + IP). Eviction only removes
-     * buckets idle for a full hourly refill window, so a partially-used
-     * bucket keeps its quota (ABUSE-003).
+     * Last time each bucket was used, keyed "gen:"/"val:" + IP. Eviction only
+     * removes buckets idle for a full hourly refill window, so a partially
+     * used bucket keeps its quota (ABUSE-003).
      */
     private final Map<String, Long> bucketLastUse = new ConcurrentHashMap<>();
 
@@ -319,7 +333,22 @@ public class KeyController {
     @ResponseBody
     public ResponseEntity<Map<String, Object>> validateField(
             @RequestParam String field,
-            @RequestParam String value) {
+            @RequestParam String value,
+            HttpServletRequest httpRequest) {
+
+        String clientIp = getClientIpAddress(httpRequest);
+        Bucket bucket = getValidateBucket(clientIp);
+        if (!tryConsume(bucket, "val:" + clientIp)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Map.of("valid", false,
+                    "message", "Too many validation requests. Please try again later."));
+        }
+
+        if (value != null && value.length() > MAX_VALIDATE_VALUE_LENGTH) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("valid", false,
+                    "message", "Value must not exceed " + MAX_VALIDATE_VALUE_LENGTH + " characters"));
+        }
 
         String message = switch (field) {
             case "name", "email" -> violations(KeyRequest.class, field, value);
@@ -389,34 +418,46 @@ public class KeyController {
             .body(Map.of("error", message));
     }
 
+    /**
+     * Get rate limiting bucket for IP address
+     */
+    Bucket getBucket(String ip) {
+        return bucketFor(buckets, ip, requestsPerHour, burstCapacity);
+    }
+
+    Bucket getValidateBucket(String ip) {
+        return bucketFor(validateBuckets, ip, validateRequestsPerHour, validateBurstCapacity);
+    }
+
+    private Bucket bucketFor(Map<String, Bucket> map, String ip, int perHour, int burst) {
+        return map.computeIfAbsent(ip, k -> {
+            Bandwidth limit = Bandwidth.builder()
+                .capacity(perHour)
+                .refillIntervally(perHour, Duration.ofHours(1))
+                .build();
+            Bandwidth burstBand = Bandwidth.builder()
+                .capacity(burst)
+                .refillGreedy(burst, Duration.ofMinutes(1))
+                .build();
+            return Bucket.builder()
+                .addLimit(limit)
+                .addLimit(burstBand)
+                .build();
+        });
+    }
+
     /** Consumes one token and records the attempt time for eviction. */
     private boolean tryConsume(Bucket bucket, String lastUseKey) {
         bucketLastUse.put(lastUseKey, System.currentTimeMillis());
         return bucket.tryConsume(1);
     }
 
-    /**
-     * Get rate limiting bucket for IP address
-     */
-    Bucket getBucket(String ip) {
-        return buckets.computeIfAbsent(ip, k -> {
-            Bandwidth limit = Bandwidth.builder()
-                .capacity(requestsPerHour)
-                .refillIntervally(requestsPerHour, Duration.ofHours(1))
-                .build();
-            Bandwidth burst = Bandwidth.builder()
-                .capacity(burstCapacity)
-                .refillGreedy(burstCapacity, Duration.ofMinutes(1))
-                .build();
-            return Bucket.builder()
-                .addLimit(limit)
-                .addLimit(burst)
-                .build();
-        });
-    }
-
     int bucketCount() {
         return buckets.size();
+    }
+
+    int validateBucketCount() {
+        return validateBuckets.size();
     }
 
     /**
@@ -430,14 +471,19 @@ public class KeyController {
     public void evictStaleBuckets() {
         long minIdleMs = 65 * 60_000L;
         long now = System.currentTimeMillis();
-        int before = buckets.size();
-        buckets.keySet().removeIf(ip -> {
-            Long lastUse = bucketLastUse.get("gen:" + ip);
+        evictIdleBuckets(buckets, "gen:", now, minIdleMs);
+        evictIdleBuckets(validateBuckets, "val:", now, minIdleMs);
+    }
+
+    private void evictIdleBuckets(Map<String, Bucket> map, String prefix, long now, long minIdleMs) {
+        int before = map.size();
+        map.keySet().removeIf(ip -> {
+            Long lastUse = bucketLastUse.get(prefix + ip);
             return lastUse != null && now - lastUse >= minIdleMs;
         });
-        bucketLastUse.keySet().removeIf(key ->
-                key.startsWith("gen:") && !buckets.containsKey(key.substring("gen:".length())));
-        int removed = before - buckets.size();
+        bucketLastUse.keySet().removeIf(
+                key -> key.startsWith(prefix) && !map.containsKey(key.substring(prefix.length())));
+        int removed = before - map.size();
         if (removed > 0) {
             logger.debug("Evicted {} stale rate-limit buckets", removed);
         }
