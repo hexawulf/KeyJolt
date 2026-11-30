@@ -95,6 +95,9 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 75s;
+        # Match the app-level cap (app.max-request-body-bytes, 64 KB): the JSON
+        # APIs never need more, and this stops oversized bodies at the edge.
+        client_max_body_size 64k;
     }
 }
 ```
