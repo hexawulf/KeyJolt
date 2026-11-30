@@ -42,23 +42,33 @@ class KeyControllerLimitsTest {
     private KeyController controller;
 
     /**
-     * KJ-04: the old check compared against the hourly limit (10), which a bucket
-     * capped at the burst size (5) never reaches, so nothing was ever evicted.
+     * ABUSE-003: eviction used to drop any bucket that was merely "full"
+     * (>= burst tokens), so a partially-used bucket was recreated with a fresh
+     * 10/hour quota, inflating the effective limit. Buckets must now survive
+     * until they have been idle for a full hourly refill window.
      */
     @Test
-    void idleBucketsAreEvictedAndUsedOnesAreKept() {
+    @SuppressWarnings("unchecked")
+    void partiallyUsedBucketsKeepQuotaUntilTheHourlyWindowPasses() {
         controller.evictStaleBuckets();
         int base = controller.bucketCount();
 
-        controller.getBucket("203.0.113.1");                       // untouched: full
-        assertTrue(controller.getBucket("203.0.113.2").tryConsume(1)); // used: not full
-        assertEquals(5, controller.getBucket("203.0.113.1").getAvailableTokens());
-        assertEquals(base + 2, controller.bucketCount());
+        assertTrue(controller.getBucket("203.0.113.2").tryConsume(1)); // partially used
+        java.util.Map<String, Long> lastUse =
+                (java.util.Map<String, Long>) ReflectionTestUtils.getField(controller, "bucketLastUse");
+        lastUse.put("gen:203.0.113.2", System.currentTimeMillis());
 
+        controller.evictStaleBuckets(); // still inside the refill window
+
+        assertEquals(base + 1, controller.bucketCount(), "recently used bucket is kept");
+        assertEquals(4, controller.getBucket("203.0.113.2").getAvailableTokens(),
+                "partially-used bucket keeps its quota");
+
+        // Simulate the hourly window passing with no further use.
+        lastUse.put("gen:203.0.113.2", System.currentTimeMillis() - 66 * 60_000L);
         controller.evictStaleBuckets();
 
-        assertEquals(base + 1, controller.bucketCount());
-        assertEquals(4, controller.getBucket("203.0.113.2").getAvailableTokens(), "used bucket survived");
+        assertEquals(base, controller.bucketCount(), "idle bucket is evicted after the window");
     }
 
     /** KJ-06: when every generation slot is taken, heavy requests get 503 instead of piling up. */

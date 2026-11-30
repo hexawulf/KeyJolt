@@ -36,7 +36,6 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -97,6 +96,14 @@ public class KeyController {
     // Rate limiting buckets per IP
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
+    /**
+     * Last time each bucket was used, keyed "gen:" + IP (the validate map
+     * added for ABUSE-005 uses "val:" + IP). Eviction only removes
+     * buckets idle for a full hourly refill window, so a partially-used
+     * bucket keeps its quota (ABUSE-003).
+     */
+    private final Map<String, Long> bucketLastUse = new ConcurrentHashMap<>();
+
     @PostConstruct
     void initGenerationSlots() {
         generationSlots = new Semaphore(Math.max(1, maxConcurrentGenerations), true);
@@ -131,7 +138,7 @@ public class KeyController {
         logger.info("Key generation request from {}", clientIp);
 
         Bucket bucket = getBucket(clientIp);
-        if (!bucket.tryConsume(1)) {
+        if (!tryConsume(bucket, "gen:" + clientIp)) {
             return rateLimited();
         }
 
@@ -219,7 +226,7 @@ public class KeyController {
         logger.info("SSH key generation request from {}", clientIp);
 
         Bucket bucket = getBucket(clientIp);
-        if (!bucket.tryConsume(1)) {
+        if (!tryConsume(bucket, "gen:" + clientIp)) {
             return rateLimited();
         }
 
@@ -382,6 +389,12 @@ public class KeyController {
             .body(Map.of("error", message));
     }
 
+    /** Consumes one token and records the attempt time for eviction. */
+    private boolean tryConsume(Bucket bucket, String lastUseKey) {
+        bucketLastUse.put(lastUseKey, System.currentTimeMillis());
+        return bucket.tryConsume(1);
+    }
+
     /**
      * Get rate limiting bucket for IP address
      */
@@ -407,21 +420,23 @@ public class KeyController {
     }
 
     /**
-     * Drop buckets that are full again, i.e. clients that have not generated
-     * anything recently. A bucket never holds more tokens than its smallest
-     * limit, so that (not the hourly limit alone) is what "full" means.
+     * Drop buckets whose owner has not made a request for longer than the
+     * hourly refill window (60 minutes plus slack). Evicting a bucket resets
+     * its quota, so a partially-used bucket that is merely "full" (the old
+     * rule) could be recreated fresh and grant up to ~50% more than the
+     * intended hourly allowance (ABUSE-003).
      */
     @Scheduled(fixedRate = 3600000)
     public void evictStaleBuckets() {
-        long full = Math.min(requestsPerHour, burstCapacity);
+        long minIdleMs = 65 * 60_000L;
+        long now = System.currentTimeMillis();
         int before = buckets.size();
-        Iterator<Map.Entry<String, Bucket>> it = buckets.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<String, Bucket> entry = it.next();
-            if (entry.getValue().getAvailableTokens() >= full) {
-                it.remove();
-            }
-        }
+        buckets.keySet().removeIf(ip -> {
+            Long lastUse = bucketLastUse.get("gen:" + ip);
+            return lastUse != null && now - lastUse >= minIdleMs;
+        });
+        bucketLastUse.keySet().removeIf(key ->
+                key.startsWith("gen:") && !buckets.containsKey(key.substring("gen:".length())));
         int removed = before - buckets.size();
         if (removed > 0) {
             logger.debug("Evicted {} stale rate-limit buckets", removed);
