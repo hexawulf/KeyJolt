@@ -6,7 +6,13 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
+import org.bouncycastle.bcpg.BCPGInputStream;
+import org.bouncycastle.bcpg.HashAlgorithmTags;
+import org.bouncycastle.util.encoders.Hex;
+import org.bouncycastle.bcpg.Packet;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
+import org.bouncycastle.bcpg.S2K;
+import org.bouncycastle.bcpg.SecretKeyPacket;
 import org.bouncycastle.bcpg.SymmetricKeyAlgorithmTags;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.openpgp.PGPException;
@@ -41,6 +47,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
@@ -126,10 +133,18 @@ class PgpKeyServiceTest {
         assertTrue(pair.getKeyId().matches("^[0-9A-F]{1,16}$"), pair.getKeyId());
         assertEquals(20, master.getFingerprint().length, "v4 fingerprint is 160 bits");
 
-        // Files carry the sanitized email, name and key ID and match the returned content.
-        String base = "jane@example.com_Jane_Doe_";
-        assertEquals(base + "pubkey_" + pair.getKeyId() + ".asc", pair.getPublicKeyFile().getName());
-        assertEquals(base + "seckey_" + pair.getKeyId() + ".asc", pair.getPrivateKeyFile().getName());
+        // CRYPTO-003: the pair surfaces the full v4 fingerprint, not just the
+        // 64-bit key ID.
+        assertEquals(Hex.toHexString(master.getFingerprint()).toUpperCase(), pair.getFingerprint());
+        assertTrue(pair.getFingerprint().matches("^[0-9A-F]{40}$"), pair.getFingerprint());
+
+        // KEYLIFE-004: opaque file names — no email or name in the file name
+        // (and so none in the download URL or proxy/CDN logs).
+        assertEquals("pgp_public.asc", pair.getPublicKeyFile().getName());
+        assertEquals("pgp_private.asc", pair.getPrivateKeyFile().getName());
+        assertFalse(pair.getPublicKeyFile().getName().contains("jane"),
+                "file name must not contain the user identity");
+        assertFalse(pair.getPublicKeyContent().isEmpty());
         assertEquals(dir, pair.getPublicKeyFile().getParentFile().getName());
         assertEquals(pub, Files.readString(pair.getPublicKeyFile().toPath(), StandardCharsets.UTF_8));
         assertEquals(sec, Files.readString(pair.getPrivateKeyFile().toPath(), StandardCharsets.UTF_8));
@@ -165,6 +180,15 @@ class PgpKeyServiceTest {
         assertEquals(KeyFlags.CERTIFY_OTHER | KeyFlags.SIGN_DATA, masterFlags);
         int[] preferredSymmetric = cert.getHashedSubPackets().getPreferredSymmetricAlgorithms();
         assertEquals(SymmetricKeyAlgorithmTags.AES_256, preferredSymmetric[0], "AES-256 preferred first");
+
+        // CRYPTO-002: no deprecated algorithms anywhere in the preferences.
+        assertEquals(
+                List.of(HashAlgorithmTags.SHA256, HashAlgorithmTags.SHA384, HashAlgorithmTags.SHA512),
+                Arrays.stream(cert.getHashedSubPackets().getPreferredHashAlgorithms()).boxed().toList());
+        assertEquals(
+                List.of(SymmetricKeyAlgorithmTags.AES_256, SymmetricKeyAlgorithmTags.AES_192,
+                        SymmetricKeyAlgorithmTags.AES_128),
+                Arrays.stream(preferredSymmetric).boxed().toList());
 
         // Subkey binding by the master key
         PGPSignature binding = single(sub.getSignaturesOfType(PGPSignature.SUBKEY_BINDING));
@@ -226,6 +250,34 @@ class PgpKeyServiceTest {
             assertThrows(PGPException.class, () -> key.extractPrivateKey(decryptor("wrong-password")),
                     "a wrong password must not open the key");
         }
+    }
+
+    /**
+     * CRYPTO-001: passphrase-protected secret keys must use an explicit,
+     * GnuPG-class S2K work factor (encoded octet 0xC0 ≈ 4.2M octets hashed per
+     * guess), not the BouncyCastle default (0x60 = 65,536).
+     */
+    @Test
+    void passphraseKeysUseGnuPGClassS2KWorkFactor() throws Exception {
+        KeyRequest request = new KeyRequest("Jane Doe", "jane@example.com", 2048, 0, false, PASSWORD);
+        PgpKeyService.PgpKeyPair pair = service.generateKeyPair(request, fileUtils.newRequestDir());
+
+        long maxIterationCount = 0;
+        try (InputStream in = PGPUtil.getDecoderStream(
+                new ByteArrayInputStream(pair.getPrivateKeyContent().getBytes(StandardCharsets.UTF_8)))) {
+            BCPGInputStream packets = new BCPGInputStream(in);
+            while (packets.nextPacketTag() != -1) {
+                Packet packet = packets.readPacket();
+                if (packet instanceof SecretKeyPacket secret) {
+                    S2K s2k = secret.getS2K();
+                    if (s2k != null) {
+                        maxIterationCount = Math.max(maxIterationCount, s2k.getIterationCount());
+                    }
+                }
+            }
+        }
+        assertTrue(maxIterationCount >= 4_000_000,
+                "secret-key S2K iteration count should be >= ~4.2M, was " + maxIterationCount);
     }
 
     /**

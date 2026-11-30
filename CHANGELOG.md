@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-30
+
+Tier S+ security and release release: a published security swarm audit, Spring Boot 4.2,
+and attested, tag-driven releases deployed from a verified release JAR.
+
+### Security
+- **Published security audit** (`docs/security/SECURITY_AUDIT_2026-11-30.md`): 30 confirmed
+  findings (2 medium, 13 low, 15 info) from a parallel 8-layer swarm audit with independent
+  verification. **12 of the 15 medium-and-low findings are fixed** in this release; 1 medium
+  needs a reverse-proxy change (manual action), 2 low are git-history items that cannot be
+  repaired without rewriting public history, and the 15 info findings are deferred with
+  reasons in the report.
+- **GnuPG-class PGP passphrase protection:** secret keys now use an explicit S2K work factor
+  (~4.2M octets hashed per guess) instead of the library default 65,536 (CRYPTO-001).
+- **No PII in download URLs:** files are named `pgp_public.asc` / `id_rsa`, not after your
+  email (KEYLIFE-004); the identity stays inside the key where it belongs.
+- **Full PGP fingerprint** shown with generated keys and in the API response, so an imported
+  key can be verified against more than a spoofable 64-bit key ID (CRYPTO-003).
+- No SHA-1/CAST5/3DES in PGP algorithm preferences (CRYPTO-002); 64 KB request-body cap for
+  the JSON APIs (ABUSE-001); `/api/validate` rate-limited and length-capped (ABUSE-005);
+  hourly quota of partially-used rate-limit buckets no longer resets early (ABUSE-003);
+  generation failures log the exception class only, never paths or emails (KEYLIFE-001);
+  CI fails on fixable HIGH Trivy findings, not only CRITICAL (CICD-001); no usernames, home
+  paths or staging hosts in tracked files (REPO-002); PGP password field opts out of
+  password-manager autofill (WEB-002).
+
+### Added
+- **SBOM:** every build produces a CycloneDX SBOM, embedded in the JAR
+  (`META-INF/sbom/application.cdx.json`) and asserted by CI.
+- **Release workflow** (`.github/workflows/release.yml`): `v*` tags build through the full
+  CI gates, must match the pom version, pass the same Trivy JAR gate, and publish
+  `keyjolt-<ver>.jar`, `keyjolt-<ver>-sbom.cdx.json` and `SHA256SUMS` as attested assets;
+  the contract is enforced by `e2e/release-workflow.test.mjs`.
+- **E2E:** a full-session test (SSH Ed25519 + RSA + PGP generation, downloads, About modal)
+  asserting zero CSP violations and zero console errors; axe scans (wcag2a/2aa/21a/21aa)
+  with transitions disabled; no-horizontal-scroll checks at 390 px.
+
+### Changed
+- **Spring Boot 4.2.0** (Spring Framework 7.1, Security 7.2, Tomcat 11, Jackson 3) and
+  bucket4j 8.23.0. `@JsonCreator` stays on the request DTOs; the full suite is green on 4.2.
+- Empty tooltips stay out of the accessibility tree until they have content (axe
+  `aria-tooltip-name`, found by the new scan).
+
+### Removed
+- Dead code left behind by opaque file names (`KeyRequest` sanitizers, unread
+  `app.max-file-size` property).
+
 ## [1.3.2] - 2026-11-29
 
 ### Fixed

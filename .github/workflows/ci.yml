@@ -44,6 +44,16 @@ jobs:
       - name: Verify frontend script syntax
         run: node --check src/main/resources/static/js/script.js
 
+      # SBOM contract: the packaged JAR must carry the CycloneDX SBOM and the
+      # manifest attribute pointing at it.
+      - name: Assert SBOM is embedded in the JAR
+        run: |
+          set -euo pipefail
+          jar_file="$(ls target/keyjolt-*.jar)"
+          unzip -p "$jar_file" META-INF/sbom/application.cdx.json > "$RUNNER_TEMP/sbom.json"
+          jq -e '.bomFormat == "CycloneDX" and .metadata.component.name == "keyjolt"' "$RUNNER_TEMP/sbom.json" > /dev/null
+          unzip -p "$jar_file" META-INF/MANIFEST.MF | grep -q "Sbom-Location: META-INF/sbom/application.cdx.json"
+
       - name: Upload JAR
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,6 +95,11 @@ jobs:
       - name: Trivy report
         id: trivy
         env:
+          # Pinned by digest so a supply-chain compromise of the :latest tag
+          # cannot silently change the scanner. Bump cadence (CICD-002): at the
+          # monthly dependency pass, resolve the current aquasec/trivy tag
+          # (docker manifest inspect), update version and digest together, and
+          # re-check every .trivyignore entry still applies.
           TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
           SCAN_DIR: ${{ runner.temp }}/scan
         run: |
@@ -117,21 +132,26 @@ jobs:
       - name: Upload Trivy results to the Security tab
         if: always() && steps.trivy.outcome == 'success'
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: ${{ runner.temp }}/trivy/trivy.sarif
           category: trivy-jar
 
-      - name: Trivy gate (fixable CRITICAL)
+      # CICD-001: the gate used to fail only on fixable CRITICAL findings, so a
+      # fixable HIGH dependency vulnerability never failed a release candidate.
+      # Both severities now fail the build; unfixed findings stay visible in
+      # the Security tab (SARIF) and the job summary.
+      - name: Trivy gate (fixable CRITICAL and HIGH)
         env:
           CRIT: ${{ steps.trivy.outputs.critical }}
           HIGH: ${{ steps.trivy.outputs.high }}
         run: |
-          if [ "$HIGH" -gt 0 ]; then
-            echo "::warning::$HIGH fixable HIGH finding(s); see the job summary"
-          fi
           if [ "$CRIT" -gt 0 ]; then
             echo "::error::$CRIT fixable CRITICAL finding(s); see the job summary"
+            exit 1
+          fi
+          if [ "$HIGH" -gt 0 ]; then
+            echo "::error::$HIGH fixable HIGH finding(s); see the job summary"
             exit 1
           fi
 
@@ -168,6 +188,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
+
+      # Release workflow contract (release.yml must keep its gates and assets).
+      - name: Release workflow contract test
+        run: node --test release-workflow.test.mjs
 
       # run-local.mjs boots the JAR with --app.temp-dir=$KEYJOLT_TEMP_DIR and
       # --app.trusted-proxy=true, waits for /healthz, runs the suite, stops the

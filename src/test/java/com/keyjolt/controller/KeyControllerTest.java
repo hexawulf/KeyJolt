@@ -11,6 +11,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -20,7 +23,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
     "app.temp-dir=target/test-keys",
     "app.rate-limit.requests-per-hour=1000",
-    "app.rate-limit.burst-capacity=1000"
+    "app.rate-limit.burst-capacity=1000",
+    "app.rate-limit.validate-per-hour=1000",
+    "app.rate-limit.validate-burst-capacity=1000"
 })
 class KeyControllerTest {
 
@@ -51,6 +56,27 @@ class KeyControllerTest {
                 .andExpect(view().name("index"));
     }
 
+    /**
+     * WEB-002: both secret inputs must opt out of password-manager autofill with
+     * autocomplete="new-password", so a saved site password is not silently used
+     * to encrypt a generated private key.
+     */
+    @Test
+    void passwordFieldsDisableAutofill() throws Exception {
+        String html = mockMvc.perform(get("/")).andReturn().getResponse().getContentAsString();
+        int count = 0;
+        for (String id : new String[]{"password", "sshPassphrase"}) {
+            int at = html.indexOf("id=\"" + id + "\"");
+            assertTrue(at >= 0, id + " input present");
+            // the attribute sits inside the same <input> element
+            int end = html.indexOf('>', at);
+            assertTrue(html.substring(at, end).contains("autocomplete=\"new-password\""),
+                    id + " has autocomplete=new-password");
+            count++;
+        }
+        assertEquals(2, count);
+    }
+
     @Test
     void generateKeysReturnsSuccessForValidRequest() throws Exception {
         KeyRequest request = new KeyRequest("Test User", "test@example.com", 2048, 30, false, null);
@@ -63,7 +89,8 @@ class KeyControllerTest {
                 .andExpect(jsonPath("$.files").isArray())
                 .andExpect(jsonPath("$.files.length()").value(2))
                 .andExpect(jsonPath("$.files[0].downloadUrl").isString())
-                .andExpect(jsonPath("$.keyId").isString());
+                .andExpect(jsonPath("$.keyId").isString())
+                .andExpect(jsonPath("$.fingerprint").value(org.hamcrest.Matchers.matchesPattern("[0-9A-F]{40}")));
     }
 
     @Test
@@ -189,7 +216,7 @@ class KeyControllerTest {
 
     @Test
     void generateSshOnlyEd25519ReturnsTwoFilesAndPublicKey() throws Exception {
-        SshKeyRequest request = new SshKeyRequest("ed25519", "zk@laptop", null);
+        SshKeyRequest request = new SshKeyRequest("ed25519", "user@laptop", null);
 
         mockMvc.perform(post("/api/generate/ssh")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -202,7 +229,7 @@ class KeyControllerTest {
                 .andExpect(jsonPath("$.files[1].type").value("ssh_private"))
                 .andExpect(jsonPath("$.files[1].filename").value("id_ed25519"))
                 .andExpect(jsonPath("$.publicKey").value(org.hamcrest.Matchers.startsWith("ssh-ed25519 ")))
-                .andExpect(jsonPath("$.publicKey").value(org.hamcrest.Matchers.endsWith(" zk@laptop")))
+                .andExpect(jsonPath("$.publicKey").value(org.hamcrest.Matchers.endsWith(" user@laptop")))
                 .andExpect(jsonPath("$.fingerprint").value(org.hamcrest.Matchers.startsWith("SHA256:")));
     }
 

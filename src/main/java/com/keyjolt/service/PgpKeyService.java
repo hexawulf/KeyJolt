@@ -22,6 +22,8 @@ import java.io.File;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import org.bouncycastle.util.encoders.Hex;
+
 import java.security.SecureRandom;
 import java.util.Date;
 import java.util.concurrent.CompletableFuture;
@@ -43,19 +45,24 @@ public class PgpKeyService {
     
     private static final int[] PREFERRED_HASH_ALGORITHMS = {
         HashAlgorithmTags.SHA256,
-        HashAlgorithmTags.SHA1,
         HashAlgorithmTags.SHA384,
-        HashAlgorithmTags.SHA512,
-        HashAlgorithmTags.SHA224
+        HashAlgorithmTags.SHA512
     };
-    
+
     private static final int[] PREFERRED_SYMMETRIC_ALGORITHMS = {
         SymmetricKeyAlgorithmTags.AES_256,
         SymmetricKeyAlgorithmTags.AES_192,
-        SymmetricKeyAlgorithmTags.AES_128,
-        SymmetricKeyAlgorithmTags.CAST5,
-        SymmetricKeyAlgorithmTags.TRIPLE_DES
+        SymmetricKeyAlgorithmTags.AES_128
     };
+
+    /**
+     * S2K work factor for passphrase-protected secret keys, as the raw encoded
+     * octet: 0xC0 decodes to ~4.2M octets hashed per passphrase guess (roughly
+     * GnuPG-class offline cost). The BouncyCastle default 0x60 = 65,536 made
+     * exported secret keys far cheaper to crack offline.
+     */
+    private static final int PGP_SECRET_S2K_COUNT = 0xC0;
+
     
     /**
      * Generate a PGP key pair based on the request parameters
@@ -97,7 +104,8 @@ public class PgpKeyService {
         if (request.getPassword() != null && !request.getPassword().isEmpty()) {
             BcPBESecretKeyEncryptorBuilder encryptorBuilder = new BcPBESecretKeyEncryptorBuilder(
                 PGPEncryptedData.AES_256,
-                new BcPGPDigestCalculatorProvider().get(HashAlgorithmTags.SHA256)
+                new BcPGPDigestCalculatorProvider().get(HashAlgorithmTags.SHA256),
+                PGP_SECRET_S2K_COUNT
             );
             secretKeyEncryptor = encryptorBuilder.build(request.getPassword().toCharArray());
         }
@@ -128,19 +136,20 @@ public class PgpKeyService {
         PGPPublicKeyRing publicKeyRing = keyRingGen.generatePublicKeyRing();
         PGPSecretKeyRing secretKeyRing = keyRingGen.generateSecretKeyRing();
         
-        // Get key ID
+        // Key ID and full v4 fingerprint (160-bit, the value GnuPG shows and the
+        // one users should verify after import).
         String keyId = Long.toHexString(publicKeyRing.getPublicKey().getKeyID()).toUpperCase();
+        String fingerprint = Hex.toHexString(publicKeyRing.getPublicKey().getFingerprint()).toUpperCase();
         
         String publicKeyArmored = exportArmored(publicKeyRing);
         String privateKeyArmored = exportArmored(secretKeyRing);
         
-        // Create filenames
-        String baseFilename = String.format("%s_%s", 
-            request.getSanitizedEmail(), 
-            request.getSanitizedName());
-        
-        String publicKeyFilename = String.format("%s_pubkey_%s.asc", baseFilename, keyId);
-        String privateKeyFilename = String.format("%s_seckey_%s.asc", baseFilename, keyId);
+        // Opaque file names (KEYLIFE-004): the download URL must not carry the
+        // user's email or name into proxy/CDN access logs. The 128-bit request
+        // token in the URL path already makes every file name unique, and the
+        // armored key itself carries the user ID.
+        String publicKeyFilename = "pgp_public.asc";
+        String privateKeyFilename = "pgp_private.asc";
         
         // Write files
         File publicKeyFile = fileUtils.writeToTempFile(requestDir, publicKeyFilename,
@@ -148,7 +157,7 @@ public class PgpKeyService {
         File privateKeyFile = fileUtils.writeToTempFile(requestDir, privateKeyFilename,
             privateKeyArmored.getBytes(StandardCharsets.UTF_8), true);
         
-        return new PgpKeyPair(keyId, publicKeyFile, privateKeyFile, publicKeyArmored, privateKeyArmored);
+        return new PgpKeyPair(keyId, fingerprint, publicKeyFile, privateKeyFile, publicKeyArmored, privateKeyArmored);
     }
     
     private static AsymmetricCipherKeyPair newRsaKeyPair(int bits) {
@@ -172,14 +181,16 @@ public class PgpKeyService {
      */
     public static class PgpKeyPair {
         private final String keyId;
+        private final String fingerprint;
         private final File publicKeyFile;
         private final File privateKeyFile;
         private final String publicKeyContent;
         private final String privateKeyContent;
         
-        public PgpKeyPair(String keyId, File publicKeyFile, File privateKeyFile, 
+        public PgpKeyPair(String keyId, String fingerprint, File publicKeyFile, File privateKeyFile, 
                          String publicKeyContent, String privateKeyContent) {
             this.keyId = keyId;
+            this.fingerprint = fingerprint;
             this.publicKeyFile = publicKeyFile;
             this.privateKeyFile = privateKeyFile;
             this.publicKeyContent = publicKeyContent;
@@ -188,6 +199,7 @@ public class PgpKeyService {
         
         // Getters
         public String getKeyId() { return keyId; }
+        public String getFingerprint() { return fingerprint; }
         public File getPublicKeyFile() { return publicKeyFile; }
         public File getPrivateKeyFile() { return privateKeyFile; }
         public String getPublicKeyContent() { return publicKeyContent; }

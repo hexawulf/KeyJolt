@@ -115,17 +115,4 @@ public class KeyRequest {
         return password == null || password.isEmpty() || password.length() >= MIN_PASSWORD_LENGTH;
     }
 
-    /**
-     * Get sanitized name for file naming
-     */
-    public String getSanitizedName() {
-        return name != null ? name.replaceAll("[^a-zA-Z0-9]", "_") : "";
-    }
-    
-    /**
-     * Get sanitized email for file naming
-     */
-    public String getSanitizedEmail() {
-        return email != null ? email.replaceAll("[^a-zA-Z0-9@.]", "_") : "";
-    }
 }

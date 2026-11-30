@@ -153,7 +153,7 @@
                                 </span>
                             </label>
                             <input type="password" id="password" name="password" class="form-input"
-                                   placeholder="Enter a strong password (optional)" aria-describedby="passwordError">
+                                   placeholder="Enter a strong password (optional)" autocomplete="new-password" aria-describedby="passwordError">
                             <div class="field-help">Encrypts your PGP private key. Leave blank if not needed.</div>
                             <div class="field-error" id="passwordError" aria-live="polite"></div>
                         </div>
@@ -243,6 +243,14 @@
                         <p class="field-help">After download: <code>chmod 600</code> the private key, move both files to <code>~/.ssh/</code>, then add the public key to <code>authorized_keys</code> or your Git host.</p>
                     </div>
                     
+                    <div class="ssh-summary" id="pgpSummary" hidden>
+                        <div class="ssh-fingerprint">
+                            <span class="ssh-summary-label">PGP fingerprint</span>
+                            <code id="pgpFingerprint"></code>
+                        </div>
+                        <p class="field-help">After import, verify this full 160-bit fingerprint (<code>gpg --show-keys &lt;file&gt;</code>) instead of the short key ID.</p>
+                    </div>
+
                     <div class="download-grid" id="downloadGrid">
                         <!-- Download links will be populated here -->
                     </div>
@@ -302,7 +310,7 @@
                 <div class="about-section about-meta-grid">
                     <div>
                         <h3><i data-feather="info" class="about-icon"></i>Version</h3>
-                        <p><a th:href="@{https://github.com/hexawulf/KeyJolt/releases/tag/v{v}(v=${appVersion})}" th:text="${'v' + appVersion}" target="_blank" rel="noopener noreferrer">v1.3.2</a> · November 2026</p>
+                        <p><a th:href="@{https://github.com/hexawulf/KeyJolt/releases/tag/v{v}(v=${appVersion})}" th:text="${'v' + appVersion}" target="_blank" rel="noopener noreferrer">v1.4.0</a> · November 2026</p>
                     </div>
                     <div>
                         <h3><i data-feather="github" class="about-icon"></i>GitHub</h3>
@@ -314,13 +322,13 @@
                     <p>Erling Wulf Weinreich (0xWulf) · <a href="mailto:dev@0xwulf.dev">dev@0xwulf.dev</a></p>
                 </div>
                 <div class="about-section">
-                    <h3><i data-feather="zap" class="about-icon"></i>What's New in <span th:text="${'v' + appVersion}">v1.3.2</span></h3>
+                    <h3><i data-feather="zap" class="about-icon"></i>What's New in <span th:text="${'v' + appVersion}">v1.4.0</span></h3>
                     <ul>
-                        <li>Live field checks now use the same validation rules as key generation</li>
-                        <li>Default loopback bind (<code>127.0.0.1</code>, overridable via <code>SERVER_ADDRESS</code>)</li>
-                        <li>Vendored Feather Icons locally and tightened CSP <code>script-src</code> to <code>'self'</code> (zero third-party requests)</li>
-                        <li>0xWulf teal palette &amp; KJ favicons tuned for WCAG 2.1 AA contrast, with CTA above the fold</li>
-                        <li>Expired download errors now hide stale download cards and show a clear Download Failed state</li>
+                        <li>Published security audit: 12 of 15 medium-and-low findings fixed (S2K work factor, PGP fingerprint, no PII in download URLs)</li>
+                        <li>Spring Boot 4.2 and tag-driven, attested releases (JAR + SBOM + SHA256SUMS)</li>
+                        <li>Full PGP fingerprint shown with your keys for verification after import</li>
+                        <li>Download file names no longer contain your email</li>
+                        <li>Accessibility: axe-clean dialogs and tooltips, no horizontal scroll on mobile</li>
                     </ul>
                 </div>
                 <div class="about-section">
@@ -337,7 +345,7 @@
     </div>
 
     <!-- Tooltip -->
-    <div class="tooltip" id="tooltip" role="tooltip"></div>
+    <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true"></div>
 
     <!-- Security Modal -->
     <div id="security-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="securityModalTitle" hidden>

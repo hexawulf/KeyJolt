@@ -36,7 +36,6 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -77,6 +76,20 @@ public class KeyController {
     @Value("${app.rate-limit.burst-capacity:5}")
     private int burstCapacity;
 
+    /**
+     * Separate, lighter limits for /api/validate (ABUSE-005): the UI calls it
+     * on every field blur, so it needs more headroom than generation, but it
+     * must not stay a free unthrottled validation oracle.
+     */
+    @Value("${app.rate-limit.validate-per-hour:120}")
+    private int validateRequestsPerHour;
+
+    @Value("${app.rate-limit.validate-burst-capacity:60}")
+    private int validateBurstCapacity;
+
+    /** Longest /api/validate value the bean rules could ever accept. */
+    private static final int MAX_VALIDATE_VALUE_LENGTH = 256;
+
     @Value("${app.trusted-proxy:false}")
     private boolean trustedProxy;
 
@@ -96,6 +109,14 @@ public class KeyController {
 
     // Rate limiting buckets per IP
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> validateBuckets = new ConcurrentHashMap<>();
+
+    /**
+     * Last time each bucket was used, keyed "gen:"/"val:" + IP. Eviction only
+     * removes buckets idle for a full hourly refill window, so a partially
+     * used bucket keeps its quota (ABUSE-003).
+     */
+    private final Map<String, Long> bucketLastUse = new ConcurrentHashMap<>();
 
     @PostConstruct
     void initGenerationSlots() {
@@ -131,7 +152,7 @@ public class KeyController {
         logger.info("Key generation request from {}", clientIp);
 
         Bucket bucket = getBucket(clientIp);
-        if (!bucket.tryConsume(1)) {
+        if (!tryConsume(bucket, "gen:" + clientIp)) {
             return rateLimited();
         }
 
@@ -183,14 +204,19 @@ public class KeyController {
 
             logger.info("Keys generated successfully (strength={})", request.getEncryptionStrength());
 
-            return ResponseEntity.ok(KeyResponse.success(
+            KeyResponse response = KeyResponse.success(
                 "Keys generated successfully! Download them below.",
                 pgpKeys.getKeyId(),
                 files
-            ));
+            );
+            response.setFingerprint(pgpKeys.getFingerprint());
+            return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            logger.error("Failed to generate keys", e);
+            // Exception class only: the message of an I/O error can carry the
+            // request directory path (which contains the download token) or a
+            // user email (KEYLIFE-001, same rule as FileUtils).
+            logger.error("Failed to generate keys: {}", e.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(KeyResponse.error("Key generation failed. Please try again."));
         } finally {
@@ -217,7 +243,7 @@ public class KeyController {
         logger.info("SSH key generation request from {}", clientIp);
 
         Bucket bucket = getBucket(clientIp);
-        if (!bucket.tryConsume(1)) {
+        if (!tryConsume(bucket, "gen:" + clientIp)) {
             return rateLimited();
         }
 
@@ -256,7 +282,7 @@ public class KeyController {
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            logger.error("Failed to generate SSH keys", e);
+            logger.error("Failed to generate SSH keys: {}", e.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(KeyResponse.error("Key generation failed. Please try again."));
         } finally {
@@ -310,7 +336,22 @@ public class KeyController {
     @ResponseBody
     public ResponseEntity<Map<String, Object>> validateField(
             @RequestParam String field,
-            @RequestParam String value) {
+            @RequestParam String value,
+            HttpServletRequest httpRequest) {
+
+        String clientIp = getClientIpAddress(httpRequest);
+        Bucket bucket = getValidateBucket(clientIp);
+        if (!tryConsume(bucket, "val:" + clientIp)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Map.of("valid", false,
+                    "message", "Too many validation requests. Please try again later."));
+        }
+
+        if (value != null && value.length() > MAX_VALIDATE_VALUE_LENGTH) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("valid", false,
+                    "message", "Value must not exceed " + MAX_VALIDATE_VALUE_LENGTH + " characters"));
+        }
 
         String message = switch (field) {
             case "name", "email" -> violations(KeyRequest.class, field, value);
@@ -384,43 +425,68 @@ public class KeyController {
      * Get rate limiting bucket for IP address
      */
     Bucket getBucket(String ip) {
-        return buckets.computeIfAbsent(ip, k -> {
+        return bucketFor(buckets, ip, requestsPerHour, burstCapacity);
+    }
+
+    Bucket getValidateBucket(String ip) {
+        return bucketFor(validateBuckets, ip, validateRequestsPerHour, validateBurstCapacity);
+    }
+
+    private Bucket bucketFor(Map<String, Bucket> map, String ip, int perHour, int burst) {
+        return map.computeIfAbsent(ip, k -> {
             Bandwidth limit = Bandwidth.builder()
-                .capacity(requestsPerHour)
-                .refillIntervally(requestsPerHour, Duration.ofHours(1))
+                .capacity(perHour)
+                .refillIntervally(perHour, Duration.ofHours(1))
                 .build();
-            Bandwidth burst = Bandwidth.builder()
-                .capacity(burstCapacity)
-                .refillGreedy(burstCapacity, Duration.ofMinutes(1))
+            Bandwidth burstBand = Bandwidth.builder()
+                .capacity(burst)
+                .refillGreedy(burst, Duration.ofMinutes(1))
                 .build();
             return Bucket.builder()
                 .addLimit(limit)
-                .addLimit(burst)
+                .addLimit(burstBand)
                 .build();
         });
+    }
+
+    /** Consumes one token and records the attempt time for eviction. */
+    private boolean tryConsume(Bucket bucket, String lastUseKey) {
+        bucketLastUse.put(lastUseKey, System.currentTimeMillis());
+        return bucket.tryConsume(1);
     }
 
     int bucketCount() {
         return buckets.size();
     }
 
+    int validateBucketCount() {
+        return validateBuckets.size();
+    }
+
     /**
-     * Drop buckets that are full again, i.e. clients that have not generated
-     * anything recently. A bucket never holds more tokens than its smallest
-     * limit, so that (not the hourly limit alone) is what "full" means.
+     * Drop buckets whose owner has not made a request for longer than the
+     * hourly refill window (60 minutes plus slack). Evicting a bucket resets
+     * its quota, so a partially-used bucket that is merely "full" (the old
+     * rule) could be recreated fresh and grant up to ~50% more than the
+     * intended hourly allowance (ABUSE-003).
      */
     @Scheduled(fixedRate = 3600000)
     public void evictStaleBuckets() {
-        long full = Math.min(requestsPerHour, burstCapacity);
-        int before = buckets.size();
-        Iterator<Map.Entry<String, Bucket>> it = buckets.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<String, Bucket> entry = it.next();
-            if (entry.getValue().getAvailableTokens() >= full) {
-                it.remove();
-            }
-        }
-        int removed = before - buckets.size();
+        long minIdleMs = 65 * 60_000L;
+        long now = System.currentTimeMillis();
+        evictIdleBuckets(buckets, "gen:", now, minIdleMs);
+        evictIdleBuckets(validateBuckets, "val:", now, minIdleMs);
+    }
+
+    private void evictIdleBuckets(Map<String, Bucket> map, String prefix, long now, long minIdleMs) {
+        int before = map.size();
+        map.keySet().removeIf(ip -> {
+            Long lastUse = bucketLastUse.get(prefix + ip);
+            return lastUse != null && now - lastUse >= minIdleMs;
+        });
+        bucketLastUse.keySet().removeIf(
+                key -> key.startsWith(prefix) && !map.containsKey(key.substring(prefix.length())));
+        int removed = before - map.size();
         if (removed > 0) {
             logger.debug("Evicted {} stale rate-limit buckets", removed);
         }

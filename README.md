@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/Java-17-orange?style=for-the-badge&logo=java" alt="Java">
   <img src="https://img.shields.io/badge/Security-PGP%20%26%20SSH-blue?style=for-the-badge&logo=gnuprivacyguard" alt="Security">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
-  <img src="https://img.shields.io/badge/Version-1.3.2-blue?style=for-the-badge" alt="Version 1.3.2">
+  <img src="https://img.shields.io/badge/Version-1.4.0-blue?style=for-the-badge" alt="Version 1.4.0">
 </div>
 
 <div align="center">
@@ -25,11 +25,18 @@
   <img src="docs/screenshots/keyjolt-ssh-result.png" alt="SSH-only result: fingerprint, public key with Copy button and download cards" width="860">
 </p>
 
-## 🆕 What's New in v1.3.2
+## 🆕 What's New in v1.4.0
 
-- **Live field checks match key generation:** the form's live validation (`/api/validate`) now uses
-  the same rules as `/api/generate`, so a value it accepts is no longer rejected on submit (for
-  example `a..b@example.com`).
+- **Published security audit** (`docs/security/SECURITY_AUDIT_2026-11-30.md`): **12 of the 15
+  medium-and-low findings fixed** — a GnuPG-class passphrase work factor, no PII in download URLs,
+  and more; 1 medium needs a reverse-proxy change, 2 low are git-history items, 15 info deferred
+  (all reasons in the report).
+- **Spring Boot 4.2** and **attested releases**: `v*` tags publish the JAR, a CycloneDX SBOM and
+  `SHA256SUMS`, all attested; production deploys from the verified release JAR.
+- **Full PGP fingerprint** shown with your keys for verification after import; download file names
+  no longer contain your email.
+- **Accessibility**: axe-clean (wcag2a/2aa/21a/21aa) dialogs and tooltips, and no horizontal scroll
+  at 390 px.
 
 ## What's New in v1.3.1
 
@@ -126,7 +133,7 @@ Older releases: see [CHANGELOG.md](CHANGELOG.md).
 
 3. **Run the server**
    ```bash
-   java -jar target/keyjolt-1.3.2.jar
+   java -jar target/keyjolt-1.4.0.jar
    ```
 
 4. **Access the application**

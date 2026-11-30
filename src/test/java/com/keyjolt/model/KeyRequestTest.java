@@ -58,23 +58,4 @@ class KeyRequestTest {
         assertTrue(r.hasValidPassword());
     }
 
-    @Test
-    void sanitizedNameRemovesSpecialChars() {
-        KeyRequest r = new KeyRequest();
-        r.setName("John Doe!");
-        assertEquals("John_Doe_", r.getSanitizedName());
-    }
-
-    @Test
-    void sanitizedEmailPreservesSafeChars() {
-        KeyRequest r = new KeyRequest();
-        r.setEmail("test@example.com");
-        assertEquals("test@example.com", r.getSanitizedEmail());
-    }
-
-    @Test
-    void sanitizedNameHandlesNull() {
-        KeyRequest r = new KeyRequest();
-        assertEquals("", r.getSanitizedName());
-    }
 }
