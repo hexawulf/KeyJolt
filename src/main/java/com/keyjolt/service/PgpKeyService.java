@@ -43,18 +43,14 @@ public class PgpKeyService {
     
     private static final int[] PREFERRED_HASH_ALGORITHMS = {
         HashAlgorithmTags.SHA256,
-        HashAlgorithmTags.SHA1,
         HashAlgorithmTags.SHA384,
-        HashAlgorithmTags.SHA512,
-        HashAlgorithmTags.SHA224
+        HashAlgorithmTags.SHA512
     };
-    
+
     private static final int[] PREFERRED_SYMMETRIC_ALGORITHMS = {
         SymmetricKeyAlgorithmTags.AES_256,
         SymmetricKeyAlgorithmTags.AES_192,
-        SymmetricKeyAlgorithmTags.AES_128,
-        SymmetricKeyAlgorithmTags.CAST5,
-        SymmetricKeyAlgorithmTags.TRIPLE_DES
+        SymmetricKeyAlgorithmTags.AES_128
     };
 
     /**

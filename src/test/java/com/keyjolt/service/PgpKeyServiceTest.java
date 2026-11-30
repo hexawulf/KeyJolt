@@ -7,6 +7,7 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import org.bouncycastle.bcpg.BCPGInputStream;
+import org.bouncycastle.bcpg.HashAlgorithmTags;
 import org.bouncycastle.bcpg.Packet;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
 import org.bouncycastle.bcpg.S2K;
@@ -45,6 +46,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
@@ -169,6 +171,15 @@ class PgpKeyServiceTest {
         assertEquals(KeyFlags.CERTIFY_OTHER | KeyFlags.SIGN_DATA, masterFlags);
         int[] preferredSymmetric = cert.getHashedSubPackets().getPreferredSymmetricAlgorithms();
         assertEquals(SymmetricKeyAlgorithmTags.AES_256, preferredSymmetric[0], "AES-256 preferred first");
+
+        // CRYPTO-002: no deprecated algorithms anywhere in the preferences.
+        assertEquals(
+                List.of(HashAlgorithmTags.SHA256, HashAlgorithmTags.SHA384, HashAlgorithmTags.SHA512),
+                Arrays.stream(cert.getHashedSubPackets().getPreferredHashAlgorithms()).boxed().toList());
+        assertEquals(
+                List.of(SymmetricKeyAlgorithmTags.AES_256, SymmetricKeyAlgorithmTags.AES_192,
+                        SymmetricKeyAlgorithmTags.AES_128),
+                Arrays.stream(preferredSymmetric).boxed().toList());
 
         // Subkey binding by the master key
         PGPSignature binding = single(sub.getSignaturesOfType(PGPSignature.SUBKEY_BINDING));
