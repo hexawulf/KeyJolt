@@ -192,7 +192,7 @@ class KeyControllerTest {
 
     @Test
     void generateSshOnlyEd25519ReturnsTwoFilesAndPublicKey() throws Exception {
-        SshKeyRequest request = new SshKeyRequest("ed25519", "zk@laptop", null);
+        SshKeyRequest request = new SshKeyRequest("ed25519", "user@laptop", null);
 
         mockMvc.perform(post("/api/generate/ssh")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -205,7 +205,7 @@ class KeyControllerTest {
                 .andExpect(jsonPath("$.files[1].type").value("ssh_private"))
                 .andExpect(jsonPath("$.files[1].filename").value("id_ed25519"))
                 .andExpect(jsonPath("$.publicKey").value(org.hamcrest.Matchers.startsWith("ssh-ed25519 ")))
-                .andExpect(jsonPath("$.publicKey").value(org.hamcrest.Matchers.endsWith(" zk@laptop")))
+                .andExpect(jsonPath("$.publicKey").value(org.hamcrest.Matchers.endsWith(" user@laptop")))
                 .andExpect(jsonPath("$.fingerprint").value(org.hamcrest.Matchers.startsWith("SHA256:")));
     }
 

@@ -62,7 +62,7 @@ class SshKeyServiceTest {
     void generatesValidOpenSshKeys(String type, String passphrase, String privName, String prefix) throws Exception {
         String dir = fileUtils.newRequestDir();
         SshKeyService.SshKeyPair pair = service.generateKeyPair(
-                new SshKeyRequest(type, "zk@test", passphrase), dir);
+                new SshKeyRequest(type, "user@test", passphrase), dir);
 
         File priv = pair.getPrivateKeyFile();
         File pub = pair.getPublicKeyFile();
@@ -76,7 +76,7 @@ class SshKeyServiceTest {
         String pubLine = Files.readString(pub.toPath(), StandardCharsets.UTF_8).trim();
         assertEquals(pair.getPublicKeyContent(), pubLine);
         assertTrue(pubLine.startsWith(prefix + " "), pubLine);
-        assertTrue(pubLine.endsWith(" zk@test"), pubLine);
+        assertTrue(pubLine.endsWith(" user@test"), pubLine);
         assertTrue(pair.getFingerprint().startsWith("SHA256:"), pair.getFingerprint());
 
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {

@@ -20,7 +20,7 @@ import java.util.List;
 @EnableWebSecurity
 public class SecurityConfig {
 
-    @Value("${app.cors.allowed-origins:https://keyjolt.dev,https://keyjolt.piapps.dev}")
+    @Value("${app.cors.allowed-origins:https://keyjolt.dev}")
     private String allowedOrigins;
 
     @Bean
