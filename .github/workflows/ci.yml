@@ -189,6 +189,10 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      # Release workflow contract (release.yml must keep its gates and assets).
+      - name: Release workflow contract test
+        run: node --test release-workflow.test.mjs
+
       # run-local.mjs boots the JAR with --app.temp-dir=$KEYJOLT_TEMP_DIR and
       # --app.trusted-proxy=true, waits for /healthz, runs the suite, stops the
       # app with SIGTERM and fails if any key file or download token survives.

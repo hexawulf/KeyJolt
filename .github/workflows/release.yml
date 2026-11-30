@@ -1,0 +1,125 @@
+name: Release
+
+# Creates the GitHub release for a v* tag: never run `gh release create` by hand.
+# Builds the JAR through the same gates as CI (verify incl. JaCoCo + SpotBugs,
+# Trivy fail on fixable CRITICAL/HIGH), checks the version against the tag,
+# publishes JAR + SBOM + SHA256SUMS as attested assets, and writes the notes
+# from the CHANGELOG section for the version.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # Full gates: tests, JaCoCo line minimum, SpotBugs, package (with SBOM).
+      - name: Maven verify (compile, tests, JaCoCo gate, SpotBugs, package)
+        run: mvn -B verify
+
+      - name: Version must match the tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(mvn -q help:evaluate -Dexpression=project.version -DforceStdout </dev/null)"
+          expected="${RELEASE_TAG#v}"
+          if [ "$version" != "$expected" ]; then
+            echo "::error::pom version $version != tag $expected"
+            exit 1
+          fi
+
+      # The same Trivy JAR gate as CI: fail on fixable CRITICAL or HIGH.
+      - name: Trivy gate (fixable CRITICAL and HIGH)
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/trivy"
+          jar_file="$(ls target/keyjolt-*.jar)"
+          mkdir -p "$out/cache" "$RUNNER_TEMP/scan"
+          cp "$jar_file" "$RUNNER_TEMP/scan/"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$RUNNER_TEMP/scan:/scan:ro" -v "$PWD:/src:ro" -w /src \
+            -v "$out:/out" -v "$out/cache:/cache" \
+            "$TRIVY_IMAGE" rootfs --cache-dir /cache --quiet --scanners vuln \
+            --severity CRITICAL,HIGH --ignore-unfixed \
+            --format json --output /out/fixable.json /scan
+          crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$out/fixable.json")
+          high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$out/fixable.json")
+          echo "fixable: $crit CRITICAL, $high HIGH"
+          if [ "$crit" -gt 0 ] || [ "$high" -gt 0 ]; then
+            echo "::error::$crit fixable CRITICAL and $high fixable HIGH finding(s)"
+            exit 1
+          fi
+
+      - name: Create release assets
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          jar_file="$(ls target/keyjolt-*.jar)"
+          mkdir -p release
+          cp "$jar_file" "release/keyjolt-${RELEASE_TAG}.jar"
+          # SBOM asset: the exact SBOM embedded in the attested JAR.
+          unzip -p "release/keyjolt-${RELEASE_TAG}.jar" META-INF/sbom/application.cdx.json \
+            > "release/keyjolt-${RELEASE_TAG}-sbom.cdx.json"
+          jq -e '.bomFormat == "CycloneDX" and .metadata.component.version == $version' \
+            --arg version "$version" "release/keyjolt-${RELEASE_TAG}-sbom.cdx.json" > /dev/null
+          # Defense in depth: the shipped JAR must never carry env files, .bak
+          # files, or profile property files that are not in git.
+          if unzip -l "release/keyjolt-${RELEASE_TAG}.jar" | awk '{print $4}' | grep -E '(^|/)(\.env|.*\.bak)'; then
+            echo "ERROR: .env* or *.bak* file found in the JAR" >&2
+            exit 1
+          fi
+          expected_profiles="$(git ls-files 'src/main/resources/application*.properties' | xargs -n1 basename 2>/dev/null | sort || true)"
+          actual_profiles="$(unzip -l "release/keyjolt-${RELEASE_TAG}.jar" | awk '{print $4}' | grep -E '^BOOT-INF/classes/application-.*\.properties$' | xargs -n1 basename | sort || true)"
+          if [ -n "$actual_profiles" ] && [ "$actual_profiles" != "$expected_profiles" ]; then
+            echo "ERROR: application-*.properties in the JAR that are not in git: $actual_profiles" >&2
+            exit 1
+          fi
+          (cd release && sha256sum "keyjolt-${RELEASE_TAG}.jar" "keyjolt-${RELEASE_TAG}-sbom.cdx.json" > SHA256SUMS)
+          awk -v heading="## [$version]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release/release-notes.md
+          test -s release/release-notes.md
+
+      - name: Attest release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/keyjolt-*
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          gh release create "$RELEASE_TAG" release/keyjolt-*.jar release/keyjolt-*-sbom.cdx.json release/SHA256SUMS \
+            --verify-tag --title "KeyJolt ${version}" --notes-file release/release-notes.md
