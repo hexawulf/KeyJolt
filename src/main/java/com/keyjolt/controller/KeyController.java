@@ -213,7 +213,10 @@ public class KeyController {
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            logger.error("Failed to generate keys", e);
+            // Exception class only: the message of an I/O error can carry the
+            // request directory path (which contains the download token) or a
+            // user email (KEYLIFE-001, same rule as FileUtils).
+            logger.error("Failed to generate keys: {}", e.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(KeyResponse.error("Key generation failed. Please try again."));
         } finally {
@@ -279,7 +282,7 @@ public class KeyController {
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            logger.error("Failed to generate SSH keys", e);
+            logger.error("Failed to generate SSH keys: {}", e.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(KeyResponse.error("Key generation failed. Please try again."));
         } finally {
