@@ -14,7 +14,7 @@ module.exports = {
     {
       name: 'keyjolt',
       script: '/usr/lib/jvm/java-17-openjdk-arm64/bin/java',
-      args: '-jar target/keyjolt-1.3.2.jar --app.trusted-proxy=true',
+      args: '-jar target/keyjolt-1.4.0.jar --app.trusted-proxy=true',
       interpreter: 'none',
       cwd: __dirname,
       env: {

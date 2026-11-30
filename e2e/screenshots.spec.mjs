@@ -32,6 +32,11 @@ test.describe('README screenshots', () => {
     const results = page.locator('#resultsSection');
     await expect(results).toBeVisible();
     await page.waitForTimeout(800); // let the fade-in and smooth scroll finish
+    // No key text in the README screenshot: hide the public key block
+    // (download buttons and fingerprint stay visible).
+    await page.evaluate(() => {
+      document.getElementById('sshPublicKey').style.visibility = 'hidden';
+    });
     await results.screenshot({ path: `${out}/keyjolt-ssh-result.png` });
     await context.close();
   });
