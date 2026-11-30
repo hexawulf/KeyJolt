@@ -37,11 +37,12 @@ public class SshKeyService {
     public SshKeyPair generateKeyPair(KeyRequest request, String requestDir)
             throws IOException, GeneralSecurityException {
         KeyPair keyPair = KeyUtils.generateKeyPair(KeyPairProvider.SSH_RSA, request.getEncryptionStrength());
-        String base = request.getSanitizedEmail() + "_" + request.getSanitizedName();
+        // Opaque file names (KEYLIFE-004): no email or name in download URLs;
+        // the comment inside the key files keeps the user's identity.
         String password = request.getPassword();
         return write(keyPair, request.getEmail(),
                 password == null || password.isEmpty() ? null : password,
-                requestDir, base + "_ssh_pub.key", base + "_ssh_priv.key");
+                requestDir, "id_rsa.pub", "id_rsa");
     }
 
     /**

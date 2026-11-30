@@ -138,10 +138,13 @@ class PgpKeyServiceTest {
         assertEquals(Hex.toHexString(master.getFingerprint()).toUpperCase(), pair.getFingerprint());
         assertTrue(pair.getFingerprint().matches("^[0-9A-F]{40}$"), pair.getFingerprint());
 
-        // Files carry the sanitized email, name and key ID and match the returned content.
-        String base = "jane@example.com_Jane_Doe_";
-        assertEquals(base + "pubkey_" + pair.getKeyId() + ".asc", pair.getPublicKeyFile().getName());
-        assertEquals(base + "seckey_" + pair.getKeyId() + ".asc", pair.getPrivateKeyFile().getName());
+        // KEYLIFE-004: opaque file names — no email or name in the file name
+        // (and so none in the download URL or proxy/CDN logs).
+        assertEquals("pgp_public.asc", pair.getPublicKeyFile().getName());
+        assertEquals("pgp_private.asc", pair.getPrivateKeyFile().getName());
+        assertFalse(pair.getPublicKeyFile().getName().contains("jane"),
+                "file name must not contain the user identity");
+        assertFalse(pair.getPublicKeyContent().isEmpty());
         assertEquals(dir, pair.getPublicKeyFile().getParentFile().getName());
         assertEquals(pub, Files.readString(pair.getPublicKeyFile().toPath(), StandardCharsets.UTF_8));
         assertEquals(sec, Files.readString(pair.getPrivateKeyFile().toPath(), StandardCharsets.UTF_8));

@@ -144,13 +144,12 @@ public class PgpKeyService {
         String publicKeyArmored = exportArmored(publicKeyRing);
         String privateKeyArmored = exportArmored(secretKeyRing);
         
-        // Create filenames
-        String baseFilename = String.format("%s_%s", 
-            request.getSanitizedEmail(), 
-            request.getSanitizedName());
-        
-        String publicKeyFilename = String.format("%s_pubkey_%s.asc", baseFilename, keyId);
-        String privateKeyFilename = String.format("%s_seckey_%s.asc", baseFilename, keyId);
+        // Opaque file names (KEYLIFE-004): the download URL must not carry the
+        // user's email or name into proxy/CDN access logs. The 128-bit request
+        // token in the URL path already makes every file name unique, and the
+        // armored key itself carries the user ID.
+        String publicKeyFilename = "pgp_public.asc";
+        String privateKeyFilename = "pgp_private.asc";
         
         // Write files
         File publicKeyFile = fileUtils.writeToTempFile(requestDir, publicKeyFilename,

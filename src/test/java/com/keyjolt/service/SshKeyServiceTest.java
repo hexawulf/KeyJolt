@@ -112,7 +112,9 @@ class SshKeyServiceTest {
         SshKeyService.SshKeyPair pair = service.generateKeyPair(request, fileUtils.newRequestDir());
         assertTrue(pair.getPublicKeyContent().startsWith("ssh-rsa "));
         assertTrue(pair.getPublicKeyContent().endsWith(" test@example.com"), pair.getPublicKeyContent());
-        assertEquals("test@example.com_Test_User_ssh_priv.key", pair.getPrivateKeyFile().getName());
+        // KEYLIFE-004: opaque file name; the identity lives in the key comment.
+        assertEquals("id_rsa", pair.getPrivateKeyFile().getName());
+        assertEquals("id_rsa.pub", pair.getPublicKeyFile().getName());
     }
 
     @Test
