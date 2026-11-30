@@ -179,7 +179,7 @@ RequestLoggingFilter.java:31  return uri.startsWith("/download/") ? "/download/<
 
 ### [LOW] REPO-002 — Tracked pm2 config leaks internal username, home-directory layout and log paths
 
-- Location: ecosystem.config.cjs:5-21; src/main/java/com/keyjolt/config/SecurityConfig.java:23; .git:author/committer identity of most commits (zk@hexawulf.dev); src/test/java/com/keyjolt/controller/KeyControllerTest.java:192, 205; src/test/java/com/keyjolt/service/SshKeyServiceTest.java:65, 79
+- Location: ecosystem.config.cjs:5-21; src/main/java/com/keyjolt/config/SecurityConfig.java:23; .git:author/committer identity of most commits (the operator's git identity, already public in the commit metadata); src/test/java/com/keyjolt/controller/KeyControllerTest.java:192, 205; src/test/java/com/keyjolt/service/SshKeyServiceTest.java:65, 79
 - CWE: CWE-200 | OWASP: A05:2021
 - Verification: verified **confirmed**
 - Description/evidence: script: '/usr/lib/jvm/java-17-openjdk-arm64/bin/java',\n  args: '-jar ~/projects/KeyJolt/target/keyjolt-1.3.2.jar --app.trusted-proxy=true',\n  cwd: '~/projects/KeyJolt',\n  ...\n  out_file: '~/logs/keyjolt-out.log',\n  error_file: '~/logs/keyjolt-err.log',
