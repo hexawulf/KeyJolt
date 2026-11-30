@@ -98,6 +98,14 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- CycloneDX SBOM: version and default execution are managed by
+                 spring-boot-starter-parent. Produces target/application.cdx.json
+                 and embeds it as META-INF/sbom/application.cdx.json in the JAR
+                 (manifest gains Sbom-Location). CI asserts both. -->
+            <plugin>
+                <groupId>org.cyclonedx</groupId>
+                <artifactId>cyclonedx-maven-plugin</artifactId>
+            </plugin>
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
