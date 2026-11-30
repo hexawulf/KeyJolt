@@ -11,6 +11,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -51,6 +54,27 @@ class KeyControllerTest {
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("index"));
+    }
+
+    /**
+     * WEB-002: both secret inputs must opt out of password-manager autofill with
+     * autocomplete="new-password", so a saved site password is not silently used
+     * to encrypt a generated private key.
+     */
+    @Test
+    void passwordFieldsDisableAutofill() throws Exception {
+        String html = mockMvc.perform(get("/")).andReturn().getResponse().getContentAsString();
+        int count = 0;
+        for (String id : new String[]{"password", "sshPassphrase"}) {
+            int at = html.indexOf("id=\"" + id + "\"");
+            assertTrue(at >= 0, id + " input present");
+            // the attribute sits inside the same <input> element
+            int end = html.indexOf('>', at);
+            assertTrue(html.substring(at, end).contains("autocomplete=\"new-password\""),
+                    id + " has autocomplete=new-password");
+            count++;
+        }
+        assertEquals(2, count);
     }
 
     @Test
