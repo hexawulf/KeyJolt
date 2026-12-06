@@ -299,7 +299,7 @@ PgpKeyService.java:194  public String getPrivateKeyContent() { return privateKey
 // grep over src/main: getPrivateKeyContent() is never called; KeyController only uses getKeyId()/file getters.
 // Contrast SshKeyService: 'Result of an SSH key generation. Holds no private key material in memory.' and Arrays.fill(privateBytes, (byte) 0);
 - Recommended fix: Drop privateKeyContent from PgpKeyPair (and stop returning it from generateKeyPair), matching the SSH service's design; export the armored bytes via a ByteArrayOutputStream that the caller can zero, or write directly to the target file via a streaming ArmoredOutputStream so the key never exists as a
-- Status: **Deferred** — The armored PGP private key is briefly held in an immutable String after being written; exploitation requires a heap/core dump, i.e. already full host compromise. Code-hygiene follow-up for the SSH path parity.
+- Status: **Fixed in 1.4.1 (2026-12-06, #47)** — `PgpKeyPair` no longer holds the armored private key; key rings are exported as bytes and the private key bytes and export buffer are zeroed after the 0600 file is written. Original deferral reason: The armored PGP private key is briefly held in an immutable String after being written; exploitation requires a heap/core dump, i.e. already full host compromise. Code-hygiene follow-up for the SSH path parity.
 
 ### [INFO] KEYLIFE-003 — Log files are created with umask-default permissions (typically 0644) - no restrictive filePermissions on the logback appenders
 

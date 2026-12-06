@@ -310,7 +310,7 @@
                 <div class="about-section about-meta-grid">
                     <div>
                         <h3><i data-feather="info" class="about-icon"></i>Version</h3>
-                        <p><a th:href="@{https://github.com/hexawulf/KeyJolt/releases/tag/v{v}(v=${appVersion})}" th:text="${'v' + appVersion}" target="_blank" rel="noopener noreferrer">v1.4.0</a> · November 2026</p>
+                        <p><a th:href="@{https://github.com/hexawulf/KeyJolt/releases/tag/v{v}(v=${appVersion})}" th:text="${'v' + appVersion}" target="_blank" rel="noopener noreferrer">v1.4.1</a> · December 2026</p>
                     </div>
                     <div>
                         <h3><i data-feather="github" class="about-icon"></i>GitHub</h3>
@@ -322,8 +322,9 @@
                     <p>Erling Wulf Weinreich (0xWulf) · <a href="mailto:dev@0xwulf.dev">dev@0xwulf.dev</a></p>
                 </div>
                 <div class="about-section">
-                    <h3><i data-feather="zap" class="about-icon"></i>What's New in <span th:text="${'v' + appVersion}">v1.4.0</span></h3>
+                    <h3><i data-feather="zap" class="about-icon"></i>What's New in <span th:text="${'v' + appVersion}">v1.4.1</span></h3>
                     <ul>
+                        <li>PGP private keys are held only as bytes and wiped after writing, never as Java Strings</li>
                         <li>Published security audit: 12 of 15 medium-and-low findings fixed (S2K work factor, PGP fingerprint, no PII in download URLs)</li>
                         <li>Spring Boot 4.2 and tag-driven, attested releases (JAR + SBOM + SHA256SUMS)</li>
                         <li>Full PGP fingerprint shown with your keys for verification after import</li>
