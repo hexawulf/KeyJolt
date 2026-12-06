@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-06
+
+### Security
+- KEYLIFE-002 (info, deferred in the 2026-11-30 audit) fixed: `PgpKeyService` exports key rings as
+  bytes; the export buffer and the private key bytes are zeroed once the 0600 download file is
+  written, matching `SshKeyService`. `PgpKeyPair` no longer holds the armored private key, and a
+  test fails if it does again (#47).
+- A failed temp-directory cleanup logged the exception message and stack trace, which could name a
+  request directory (a download token). It now logs the exception class only, like the rest of
+  `FileUtils`; covered by a new `LogPrivacyTest` case (#48).
+
+### Tests
+- The Playwright launcher starts the throwaway test server with a burst limit of 10 per minute. The
+  suite makes 6 generation requests, so on fast machines the 6th got "Rate limit exceeded" against
+  the default burst of 5. Production limits are unchanged (#46).
+
 ## [1.4.0] - 2026-11-30
 
 Tier S+ security and release release: a published security swarm audit, Spring Boot 4.2,

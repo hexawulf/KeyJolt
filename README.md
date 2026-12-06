@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/Java-17-orange?style=for-the-badge&logo=java" alt="Java">
   <img src="https://img.shields.io/badge/Security-PGP%20%26%20SSH-blue?style=for-the-badge&logo=gnuprivacyguard" alt="Security">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
-  <img src="https://img.shields.io/badge/Version-1.4.0-blue?style=for-the-badge" alt="Version 1.4.0">
+  <img src="https://img.shields.io/badge/Version-1.4.1-blue?style=for-the-badge" alt="Version 1.4.1">
 </div>
 
 <div align="center">
@@ -25,7 +25,16 @@
   <img src="docs/screenshots/keyjolt-ssh-result.png" alt="SSH-only result: fingerprint, public key with Copy button and download cards" width="860">
 </p>
 
-## 🆕 What's New in v1.4.0
+## 🆕 What's New in v1.4.1
+
+- **PGP private keys never become Java Strings** (KEYLIFE-002): the armored secret key is
+  exported as bytes and zeroed once it is written to its 0600 download file, like SSH keys.
+- **No download tokens in the log** when the temp-directory cleanup fails: the log line now
+  carries the exception class only.
+- **Steadier end-to-end tests** on fast machines (the throwaway test server gets a higher burst
+  limit; production limits are unchanged).
+
+## What's New in v1.4.0
 
 - **Published security audit** (`docs/security/SECURITY_AUDIT_2026-11-30.md`): **12 of the 15
   medium-and-low findings fixed** — a GnuPG-class passphrase work factor, no PII in download URLs,
@@ -133,7 +142,7 @@ Older releases: see [CHANGELOG.md](CHANGELOG.md).
 
 3. **Run the server**
    ```bash
-   java -jar target/keyjolt-1.4.0.jar
+   java -jar target/keyjolt-1.4.1.jar
    ```
 
 4. **Access the application**
