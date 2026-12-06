@@ -112,6 +112,12 @@ async function main() {
     '--server.address=127.0.0.1',
     `--app.temp-dir=${tempDir}`,
     '--app.trusted-proxy=true',
+    // The suite makes 6 generation requests (the 400 case also takes a token)
+    // against the default burst of 5/min. On a fast host they all land within
+    // one 12 s refill and the 6th gets a 429. Raise only the burst for this
+    // throwaway instance; the hourly limit stays 10, and the limiter itself
+    // is covered by TrustedProxyRateLimitTest and KeyControllerLimitsTest.
+    '--app.rate-limit.burst-capacity=10',
   ], {
     cwd: logDir,
     env: { ...process.env, LOG_DIR: logDir },
