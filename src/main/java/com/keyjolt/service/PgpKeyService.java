@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import org.bouncycastle.util.encoders.Hex;
 
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.concurrent.CompletableFuture;
 
@@ -141,8 +142,7 @@ public class PgpKeyService {
         String keyId = Long.toHexString(publicKeyRing.getPublicKey().getKeyID()).toUpperCase();
         String fingerprint = Hex.toHexString(publicKeyRing.getPublicKey().getFingerprint()).toUpperCase();
         
-        String publicKeyArmored = exportArmored(publicKeyRing);
-        String privateKeyArmored = exportArmored(secretKeyRing);
+        String publicKeyArmored = new String(exportArmored(publicKeyRing), StandardCharsets.UTF_8);
         
         // Opaque file names (KEYLIFE-004): the download URL must not carry the
         // user's email or name into proxy/CDN access logs. The 128-bit request
@@ -154,10 +154,17 @@ public class PgpKeyService {
         // Write files
         File publicKeyFile = fileUtils.writeToTempFile(requestDir, publicKeyFilename,
             publicKeyArmored.getBytes(StandardCharsets.UTF_8), false);
-        File privateKeyFile = fileUtils.writeToTempFile(requestDir, privateKeyFilename,
-            privateKeyArmored.getBytes(StandardCharsets.UTF_8), true);
+        // KEYLIFE-002: the armored secret key ring only ever exists as bytes,
+        // which are zeroed once written, like SshKeyService does. No String copy.
+        byte[] privateKeyBytes = exportArmored(secretKeyRing);
+        File privateKeyFile;
+        try {
+            privateKeyFile = fileUtils.writeToTempFile(requestDir, privateKeyFilename, privateKeyBytes, true);
+        } finally {
+            Arrays.fill(privateKeyBytes, (byte) 0);
+        }
         
-        return new PgpKeyPair(keyId, fingerprint, publicKeyFile, privateKeyFile, publicKeyArmored, privateKeyArmored);
+        return new PgpKeyPair(keyId, fingerprint, publicKeyFile, privateKeyFile, publicKeyArmored);
     }
     
     private static AsymmetricCipherKeyPair newRsaKeyPair(int bits) {
@@ -167,13 +174,39 @@ public class PgpKeyService {
         return generator.generateKeyPair();
     }
 
-    private String exportArmored(PGPKeyRing keyRing) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (ArmoredOutputStream armoredOut = new ArmoredOutputStream(out)) {
-            armoredOut.setHeader("Comment", "Key created by KeyJolt \u2013 https://keyjolt.dev");
-            keyRing.encode(armoredOut);
+    /**
+     * Armors a key ring into a fresh byte array. The stream's internal buffer
+     * is zeroed before returning, so the only copy left is the returned array,
+     * which the caller zeroes after use when it holds secret key material.
+     * The buffer starts large enough for an RSA-4096 secret ring, so it does
+     * not grow (growth would leave unzeroed copies behind).
+     */
+    private byte[] exportArmored(PGPKeyRing keyRing) throws IOException {
+        WipeableByteArrayOutputStream out = new WipeableByteArrayOutputStream(EXPORT_BUFFER_BYTES);
+        try {
+            try (ArmoredOutputStream armoredOut = new ArmoredOutputStream(out)) {
+                armoredOut.setHeader("Comment", "Key created by KeyJolt \u2013 https://keyjolt.dev");
+                keyRing.encode(armoredOut);
+            }
+            return out.toByteArray();
+        } finally {
+            out.wipe();
         }
-        return out.toString("UTF-8");
+    }
+
+    /** Initial export buffer; an armored RSA-4096 secret ring with subkey is about 7 KiB. */
+    private static final int EXPORT_BUFFER_BYTES = 16 * 1024;
+
+    /** ByteArrayOutputStream whose internal buffer can be zeroed. */
+    private static final class WipeableByteArrayOutputStream extends ByteArrayOutputStream {
+        WipeableByteArrayOutputStream(int size) {
+            super(size);
+        }
+
+        synchronized void wipe() {
+            Arrays.fill(buf, (byte) 0);
+            count = 0;
+        }
     }
     
     /**
@@ -185,16 +218,15 @@ public class PgpKeyService {
         private final File publicKeyFile;
         private final File privateKeyFile;
         private final String publicKeyContent;
-        private final String privateKeyContent;
         
-        public PgpKeyPair(String keyId, String fingerprint, File publicKeyFile, File privateKeyFile, 
-                         String publicKeyContent, String privateKeyContent) {
+        /** Holds no private key material: the secret ring lives only in privateKeyFile. */
+        public PgpKeyPair(String keyId, String fingerprint, File publicKeyFile, File privateKeyFile,
+                         String publicKeyContent) {
             this.keyId = keyId;
             this.fingerprint = fingerprint;
             this.publicKeyFile = publicKeyFile;
             this.privateKeyFile = privateKeyFile;
             this.publicKeyContent = publicKeyContent;
-            this.privateKeyContent = privateKeyContent;
         }
         
         // Getters
@@ -203,6 +235,5 @@ public class PgpKeyService {
         public File getPublicKeyFile() { return publicKeyFile; }
         public File getPrivateKeyFile() { return privateKeyFile; }
         public String getPublicKeyContent() { return publicKeyContent; }
-        public String getPrivateKeyContent() { return privateKeyContent; }
     }
 }
