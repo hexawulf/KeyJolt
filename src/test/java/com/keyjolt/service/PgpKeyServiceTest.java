@@ -114,7 +114,7 @@ class PgpKeyServiceTest {
         PgpKeyService.PgpKeyPair pair = service.generateKeyPair(request, dir);
 
         String pub = pair.getPublicKeyContent();
-        String sec = pair.getPrivateKeyContent();
+        String sec = privateArmored(pair);
         assertTrue(pub.startsWith("-----BEGIN PGP PUBLIC KEY BLOCK-----"), pub);
         assertTrue(pub.trim().endsWith("-----END PGP PUBLIC KEY BLOCK-----"), pub);
         assertTrue(sec.startsWith("-----BEGIN PGP PRIVATE KEY BLOCK-----"), sec);
@@ -223,7 +223,7 @@ class PgpKeyServiceTest {
     void withoutPasswordSecretKeysAreUnprotected() throws Exception {
         KeyRequest request = new KeyRequest("Jane Doe", "jane@example.com", 2048, 0, false, "");
         PgpKeyService.PgpKeyPair pair = service.generateKeyPair(request, fileUtils.newRequestDir());
-        PGPSecretKeyRing ring = readSecretRing(pair.getPrivateKeyContent());
+        PGPSecretKeyRing ring = readSecretRing(privateArmored(pair));
 
         for (PGPSecretKey key : secretKeys(ring)) {
             assertEquals(SymmetricKeyAlgorithmTags.NULL, key.getKeyEncryptionAlgorithm());
@@ -235,7 +235,7 @@ class PgpKeyServiceTest {
     void passwordProtectsEverySecretKeyWithAes256() throws Exception {
         KeyRequest request = new KeyRequest("Jane Doe", "jane@example.com", 2048, 0, false, PASSWORD);
         PgpKeyService.PgpKeyPair pair = service.generateKeyPair(request, fileUtils.newRequestDir());
-        PGPSecretKeyRing ring = readSecretRing(pair.getPrivateKeyContent());
+        PGPSecretKeyRing ring = readSecretRing(privateArmored(pair));
 
         List<PGPSecretKey> keys = secretKeys(ring);
         assertEquals(2, keys.size());
@@ -264,7 +264,7 @@ class PgpKeyServiceTest {
 
         long maxIterationCount = 0;
         try (InputStream in = PGPUtil.getDecoderStream(
-                new ByteArrayInputStream(pair.getPrivateKeyContent().getBytes(StandardCharsets.UTF_8)))) {
+                new ByteArrayInputStream(privateArmored(pair).getBytes(StandardCharsets.UTF_8)))) {
             BCPGInputStream packets = new BCPGInputStream(in);
             while (packets.nextPacketTag() != -1) {
                 Packet packet = packets.readPacket();
@@ -293,7 +293,7 @@ class PgpKeyServiceTest {
         PgpKeyService.PgpKeyPair pgp = service.generateKeyPair(request, dir);
         SshKeyService.SshKeyPair ssh = sshService.generateKeyPair(request, dir);
 
-        PGPSecretKey master = readSecretRing(pgp.getPrivateKeyContent()).getSecretKey();
+        PGPSecretKey master = readSecretRing(privateArmored(pgp)).getSecretKey();
         assertNotNull(master.extractPrivateKey(decryptor(PASSWORD)));
         assertThrows(PGPException.class, () -> master.extractPrivateKey(decryptor("wrong-password")));
 
@@ -314,7 +314,7 @@ class PgpKeyServiceTest {
         SshKeyService.SshKeyPair ssh = sshService.generateKeyPair(request, dir);
 
         assertEquals(SymmetricKeyAlgorithmTags.NULL,
-                readSecretRing(pgp.getPrivateKeyContent()).getSecretKey().getKeyEncryptionAlgorithm());
+                readSecretRing(privateArmored(pgp)).getSecretKey().getKeyEncryptionAlgorithm());
         assertEquals("none", opensshCipher(ssh.getPrivateKeyFile()));
     }
 
@@ -372,6 +372,24 @@ class PgpKeyServiceTest {
                 .map(ConstraintViolation::getPropertyPath)
                 .map(Object::toString)
                 .collect(Collectors.toSet());
+    }
+
+    @Test
+    void keyPairHoldsNoPrivateKeyMaterial() {
+        // KEYLIFE-002: like SshKeyPair, the result must not keep the armored
+        // private key in memory; it lives only in the 0600 download file.
+        for (java.lang.reflect.Field field : PgpKeyService.PgpKeyPair.class.getDeclaredFields()) {
+            assertFalse(field.getName().toLowerCase().contains("private")
+                    && field.getType() != File.class,
+                    "PgpKeyPair keeps private key material in field " + field.getName());
+        }
+        assertThrows(NoSuchMethodException.class,
+                () -> PgpKeyService.PgpKeyPair.class.getMethod("getPrivateKeyContent"));
+    }
+
+    /** The armored secret key ring as written to the private download file. */
+    private static String privateArmored(PgpKeyService.PgpKeyPair pair) throws IOException {
+        return Files.readString(pair.getPrivateKeyFile().toPath(), StandardCharsets.UTF_8);
     }
 
     private static PGPPublicKeyRing readPublicRing(String armored) throws IOException {
