@@ -269,7 +269,9 @@ public class FileUtils {
                 deleted += cleanupRequestDir(dir);
             }
         } catch (IOException | DirectoryIteratorException e) {
-            logger.error("Failed to list temp directory for cleanup: {}", e.getMessage(), e);
+            // Class name only, like the rest of this file: the exception message can
+            // name a request dir, and request dir names are download tokens.
+            logger.error("Failed to list temp directory for cleanup: {}", e.getClass().getSimpleName());
         }
         return deleted;
     }
