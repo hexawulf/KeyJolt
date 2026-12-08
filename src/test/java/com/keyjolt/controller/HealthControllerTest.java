@@ -139,6 +139,16 @@ class HealthControllerTest {
     }
 
     @Test
+    void llmsTxtIsPublicPlainTextSummary() throws Exception {
+        mockMvc.perform(get("/llms.txt"))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+            .andExpect(content().string(org.hamcrest.Matchers.startsWith("# KeyJolt\n\n> ")))
+            .andExpect(content().string(containsString("](https://keyjolt.dev/)")))
+            .andExpect(content().string(org.hamcrest.Matchers.not(containsString("<html"))));
+    }
+
+    @Test
     void homepageHasCanonicalAndDescription() throws Exception {
         String html = mockMvc.perform(get("/"))
             .andExpect(status().isOk())

@@ -1,0 +1,18 @@
+# KeyJolt
+
+> KeyJolt generates PGP and SSH key pairs in one step, with no account. Private keys are offered through single-use, random-token download links and are overwritten and deleted on the server after 5 minutes.
+
+It is a Spring Boot (Java 17) app with rate limiting, a strict Content-Security-Policy and no third-party requests. The full PGP fingerprint is shown so you can verify the key after import.
+
+## Docs
+- [Home](https://keyjolt.dev/): generate a PGP key, an SSH key or both
+
+## Source
+- [KeyJolt on GitHub](https://github.com/hexawulf/KeyJolt): source code and releases (MIT)
+- [README](https://github.com/hexawulf/KeyJolt#readme): features, install and configuration
+- [Changelog](https://github.com/hexawulf/KeyJolt/blob/main/CHANGELOG.md): release history
+- [Security policy](https://github.com/hexawulf/KeyJolt/blob/main/SECURITY.md): how to report a vulnerability
+- [Security audit](https://github.com/hexawulf/KeyJolt/blob/main/docs/security/SECURITY_AUDIT_2026-11-30.md): latest published audit and its fixes
+
+## Optional
+- [0xwulf.dev](https://0xwulf.dev/): the author, 0xWulf, and other projects
