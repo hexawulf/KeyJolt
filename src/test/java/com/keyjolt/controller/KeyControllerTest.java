@@ -114,7 +114,7 @@ class KeyControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error").isString());
+                .andExpect(jsonPath("$.error").value("Validation failed: Name is required"));
     }
 
     @Test
