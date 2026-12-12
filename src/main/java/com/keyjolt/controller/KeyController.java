@@ -408,9 +408,9 @@ public class KeyController {
     }
 
     private static ResponseEntity<KeyResponse> validationFailed(BindingResult bindingResult) {
-        StringBuilder errors = new StringBuilder();
-        bindingResult.getFieldErrors().forEach(error ->
-            errors.append(error.getDefaultMessage()).append("; "));
+        String errors = bindingResult.getFieldErrors().stream()
+            .map(error -> error.getDefaultMessage())
+            .collect(Collectors.joining("; "));
         return ResponseEntity.badRequest()
             .body(KeyResponse.error("Validation failed: " + errors));
     }
