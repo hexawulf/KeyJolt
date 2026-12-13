@@ -410,6 +410,7 @@ public class KeyController {
     private static ResponseEntity<KeyResponse> validationFailed(BindingResult bindingResult) {
         String errors = bindingResult.getFieldErrors().stream()
             .map(error -> error.getDefaultMessage())
+            .sorted()
             .collect(Collectors.joining("; "));
         return ResponseEntity.badRequest()
             .body(KeyResponse.error("Validation failed: " + errors));
