@@ -118,6 +118,18 @@ class KeyControllerTest {
     }
 
     @Test
+    void generateKeysListsValidationErrorsInStableOrder() throws Exception {
+        KeyRequest request = new KeyRequest(null, "test@example.com", null, null, false, null);
+
+        mockMvc.perform(post("/api/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Validation failed: Encryption strength is required; "
+                        + "Key expiry is required; Name is required"));
+    }
+
+    @Test
     void generateKeysRejectsInvalidEncryptionStrength() throws Exception {
         KeyRequest request = new KeyRequest("Test User", "test@example.com", 1024, 30, false, null);
 

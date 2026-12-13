@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Validation errors from `/api/generate` and `/api/generate/ssh` no longer end in a stray `; ` (#53),
+  and several errors are now listed in a fixed (alphabetical) order, as `/api/validate` already does.
+
 ## [1.4.1] - 2026-12-06
 
 ### Security

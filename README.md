@@ -2,7 +2,7 @@
 
 <div align="center">
   <a href="https://github.com/hexawulf/KeyJolt/actions/workflows/ci.yml"><img src="https://github.com/hexawulf/KeyJolt/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Spring%20Boot-4.1.2-brightgreen?style=for-the-badge&logo=spring" alt="Spring Boot">
+  <img src="https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen?style=for-the-badge&logo=spring" alt="Spring Boot">
   <img src="https://img.shields.io/badge/Java-17-orange?style=for-the-badge&logo=java" alt="Java">
   <img src="https://img.shields.io/badge/Security-PGP%20%26%20SSH-blue?style=for-the-badge&logo=gnuprivacyguard" alt="Security">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
@@ -99,7 +99,7 @@ Older releases: see [CHANGELOG.md](CHANGELOG.md).
 ## 🏗️ Tech Stack
 
 ### **Backend**
-- **Framework**: Spring Boot 4.1.2 (Java 17)
+- **Framework**: Spring Boot 4.2.0 (Java 17)
 - **Language**: Java 17
 - **Security**: Spring Security with custom headers
 - **Cryptography**: Bouncy Castle (PGP), Apache MINA sshd-common (SSH)
