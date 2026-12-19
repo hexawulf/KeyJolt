@@ -212,12 +212,12 @@ Download links work for 5 minutes after generation; then the files are overwritt
 
 ### File Naming Convention
 
-Generated files follow this pattern:
-- **PGP Public**: `email_name_pubkey_KEYID.asc`
-- **PGP Private**: `email_name_seckey_KEYID.asc`
-- **SSH Public**: `email_name_ssh_pub.key`
-- **SSH Private**: `email_name_ssh_priv.key`
-- **SSH-only mode**: `id_ed25519` / `id_ed25519.pub` or `id_rsa` / `id_rsa.pub`
+Generated files use fixed names that never contain your email or name (KEYLIFE-004):
+- **PGP Public**: `pgp_public.asc`
+- **PGP Private**: `pgp_private.asc`
+- **SSH Public** (with PGP, or SSH-only RSA): `id_rsa.pub`
+- **SSH Private** (with PGP, or SSH-only RSA): `id_rsa`
+- **SSH-only Ed25519**: `id_ed25519` / `id_ed25519.pub`
 
 All files are served from `/download/<request-token>/<filename>`.
 
