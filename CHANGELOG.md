@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-25
+
 ### Fixed
 - Validation errors from `/api/generate` and `/api/generate/ssh` no longer end in a stray `; ` (#53),
-  and several errors are now listed in a fixed (alphabetical) order, as `/api/validate` already does.
+  and several errors are now listed in a fixed (alphabetical) order, as `/api/validate` already does (#54).
+- The README lists the download file names that the app really uses since 1.4.0 (#56).
+
+### Changed
+- Spring Boot 4.2.0 → 4.2.1 and one more Maven dependency update (#57); newer CI actions and
+  Playwright (#51, #55).
 
 ## [1.4.1] - 2026-12-06
 
